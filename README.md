@@ -38,7 +38,7 @@ iOS의 카카오톡을 위한 비공식 트윅입니다. 보유한 카카오톡 
 
 ### GitHub에서 만들기
 
-1. [Import repository](https://github.com/new/import)에 이 저장소의 주소를 입력하고, **Private**으로 자신의 저장소를 만듭니다.
+1. [Import repository](https://github.com/new/import)에 이 저장소의 주소(`https://github.com/hooray804/NewTalk`)를 입력하고, **Private**으로 자신의 저장소를 만듭니다.
 2. 해당 저장소의 `Actions > Make IPA > Run workflow`에 IPA를 직접 내려받는 https 주소를 입력하고 실행합니다. 식별자와 앱 이름을 바꾸거나 확장을 제외할 수도 있습니다.
 3. 완료되면 실행 결과 아래의 Artifacts에서 IPA를 내려받습니다. 파일은 3일 뒤에 삭제됩니다.
 
