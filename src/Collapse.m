@@ -6,20 +6,21 @@
 // Some screens reserve a row for the ad even when no ad arrives. Collapse those rows.
 #import "KT.h"
 static const CGFloat kH = 0.5;   // not 0: a zero-height row gets no cell, so we could not re-check what it holds
-static const void *kKey = &kKey;
+static const void *kKey = &kKey, *kAsked = &kAsked;
+// What is left of the row must show nothing: its contents are centred, so clipping alone leaves a thin slice of the ad.
+static void fold(UIView *cell, BOOL on) {   // a cell of a table or a collection, both have a contentView
+    UIView *c = ((UITableViewCell *)cell).contentView; NSNumber *was = objc_getAssociatedObject(cell, kKey);   // how the app had it, while collapsed
+    if (on) { if (!was) objc_setAssociatedObject(cell, kKey, @(cell.clipsToBounds), OBJC_ASSOCIATION_RETAIN_NONATOMIC); cell.clipsToBounds = YES; c.hidden = YES; }
+    else if (was) { cell.clipsToBounds = was.boolValue; c.hidden = NO; objc_setAssociatedObject(cell, kKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+}
 
 static void addFit(const char *cn) {
     Class c = objc_getClass(cn); if (!c) { KTLog(@"COLLAPSE MISSING %s", cn); return; }
     SEL s = @selector(preferredLayoutAttributesFittingAttributes:);
     UICollectionViewLayoutAttributes *(*orig)(id, SEL, id) = (void *)class_getMethodImplementation(c, s);
     IMP imp = imp_implementationWithBlock(^(UICollectionViewCell *self, UICollectionViewLayoutAttributes *a) {
-        if (!KTOn(KTAds)) {   // undo what we did to this cell while ads were hidden
-            if (objc_getAssociatedObject(self, kKey)) { self.contentView.hidden = NO; self.clipsToBounds = NO; objc_setAssociatedObject(self, kKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-            return orig(self, s, a);
-        }
-        objc_setAssociatedObject(self, kKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UICollectionViewLayoutAttributes *r = [a copy]; r.size = CGSizeMake(a.size.width, kH);
-        self.clipsToBounds = YES; self.contentView.hidden = YES; return r;
+        BOOL on = KTOn(KTAds); fold(self, on); if (!on) return orig(self, s, a);
+        UICollectionViewLayoutAttributes *r = [a copy]; r.size = CGSizeMake(a.size.width, kH); return r;
     });
     class_replaceMethod(c, s, imp, method_getTypeEncoding(class_getInstanceMethod(UICollectionViewCell.class, s)));
 }
@@ -28,16 +29,31 @@ static BOOL isAdRow(UITableViewCell *c) {
     for (int i = 0; i < 5; i++) { Class k = objc_getClass(names[i]); if (k && [c isKindOfClass:k]) return YES; }
     return NO;
 }
+// The heights are kept by place. When rows are added, removed or moved, a place can come to hold another row without that row being displayed
+// anew, and a chat would be the one that is collapsed. The app asks for the heights each time, so look then at what is really there.
+static void agree(id list) {
+    UITableView *t = list; NSMutableSet *set = objc_getAssociatedObject(t, kKey); BOOL changed = NO; if (!t.window || !set) return;
+    for (UITableViewCell *c in t.visibleCells) {
+        NSIndexPath *p = [t indexPathForCell:c]; BOOL ad = KTOn(KTAds) && isAdRow(c); if (!p) continue;
+        fold(c, ad); if (ad != [set containsObject:p]) { ad ? [set addObject:p] : [set removeObject:p]; changed = YES; }
+    }
+    if (changed) [UIView performWithoutAnimation:^{ [t beginUpdates]; [t endUpdates]; }];   // asks for the heights again
+}
+static void soon(UIView *list, void (*then)(id)) {   // once for all the rows asked about together
+    if (!list || objc_getAssociatedObject(list, kAsked)) return; objc_setAssociatedObject(list, kAsked, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC); __weak UIView *w = list;
+    dispatch_async(dispatch_get_main_queue(), ^{ UIView *x = w; if (!x) return; objc_setAssociatedObject(x, kAsked, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); then(x); });
+}
 static CGFloat (*o_height)(id, SEL, UITableView *, NSIndexPath *);
 static CGFloat n_height(id self, SEL c, UITableView *t, NSIndexPath *p) {
-    return KTOn(KTAds) && [(NSSet *)objc_getAssociatedObject(t, kKey) containsObject:p] ? kH : o_height(self, c, t, p);
+    NSSet *set = objc_getAssociatedObject(t, kKey); if (set) soon(t, agree);
+    return KTOn(KTAds) && [set containsObject:p] ? kH : o_height(self, c, t, p);
 }
 static void (*o_display)(id, SEL, UITableView *, UITableViewCell *, NSIndexPath *);
 static void n_display(id self, SEL c, UITableView *t, UITableViewCell *cell, NSIndexPath *p) {
     o_display(self, c, t, cell, p);
     NSMutableSet *set = objc_getAssociatedObject(t, kKey);
     if (!set) { set = [NSMutableSet new]; objc_setAssociatedObject(t, kKey, set, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
-    BOOL ad = KTOn(KTAds) && isAdRow(cell); if (ad) cell.clipsToBounds = YES;
+    BOOL ad = KTOn(KTAds) && isAdRow(cell); fold(cell, ad);
     if (ad == [set containsObject:p]) return;
     NSIndexPath *k = [NSIndexPath indexPathForRow:p.row inSection:p.section];
     ad ? [set addObject:k] : [set removeObject:k];
@@ -51,14 +67,26 @@ static BOOL swap(Class c, SEL s, IMP n, void **o) {
 }
 
 // News list: the ad's section has a fixed height, so the cell's own wish is ignored. Give that section a flat layout instead. Which section it
-// is comes from the cell really shown there, checked again every time one is shown.
+// is comes from the cell really shown there, checked again every time one is shown and, as sections move too, every time the layout is made.
 typedef NSCollectionLayoutSection *(^Provider)(NSInteger, id<NSCollectionLayoutEnvironment>);
 static const void *kFlat = &kFlat;
-@interface KTWeak : NSObject { @public __weak id v; } @end
+static BOOL isNewsAd(UICollectionViewCell *c) { Class k = objc_getClass("_TtC11TalkAppBase41BizboardCollectionCellWithoutSoundManager"); return KTOn(KTAds) && k && [c isKindOfClass:k]; }
+static void again(UICollectionView *x) {   // main thread, not while it is being laid out
+    BOOL top = x.contentOffset.y <= -x.adjustedContentInset.top + 1;
+    [UIView performWithoutAnimation:^{ [x.collectionViewLayout invalidateLayout]; [x layoutIfNeeded]; if (top) x.contentOffset = CGPointMake(x.contentOffset.x, -x.adjustedContentInset.top); }];
+}
+static void agreeNews(id list) {
+    UICollectionView *v = list; UICollectionViewLayout *l = v.collectionViewLayout; NSIndexSet *old = objc_getAssociatedObject(l, kFlat); if (!v.window || !old) return;
+    NSMutableIndexSet *ads = [NSMutableIndexSet new], *posts = [NSMutableIndexSet new], *now = [old mutableCopy];
+    for (UICollectionViewCell *c in v.visibleCells) { NSIndexPath *p = [v indexPathForCell:c]; if (p) [isNewsAd(c) ? ads : posts addIndex:p.section]; }
+    [now removeIndexes:posts]; [now addIndexes:ads]; if ([now isEqualToIndexSet:old]) return;
+    objc_setAssociatedObject(l, kFlat, now, OBJC_ASSOCIATION_COPY_NONATOMIC); again(v);
+}
+@interface KTWeak : NSObject { @public __weak UICollectionViewLayout *v; } @end
 @implementation KTWeak @end
 static Provider boxed(Provider p, KTWeak *b) {
     return ^NSCollectionLayoutSection *(NSInteger i, id<NSCollectionLayoutEnvironment> e) {
-        id l = b->v; NSIndexSet *flat = l ? objc_getAssociatedObject(l, kFlat) : nil;
+        UICollectionViewLayout *l = b->v; NSIndexSet *flat = l ? objc_getAssociatedObject(l, kFlat) : nil; if (flat) soon(l.collectionView, agreeNews);
         if (!KTOn(KTAds) || ![flat containsIndex:i]) return p(i, e);
         NSCollectionLayoutSize *z = [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension fractionalWidthDimension:1] heightDimension:[NSCollectionLayoutDimension absoluteDimension:kH]];
         NSCollectionLayoutSection *s = [NSCollectionLayoutSection sectionWithGroup:[NSCollectionLayoutGroup horizontalGroupWithLayoutSize:z subitems:@[[NSCollectionLayoutItem itemWithLayoutSize:z]]]];
@@ -76,16 +104,12 @@ static void (*o_news)(id, SEL, UICollectionView *, UICollectionViewCell *, NSInd
 static void n_news(id self, SEL c, UICollectionView *v, UICollectionViewCell *cell, NSIndexPath *p) {
     o_news(self, c, v, cell, p);
     UICollectionViewLayout *l = v.collectionViewLayout; NSIndexSet *old = objc_getAssociatedObject(l, kFlat) ?: [NSIndexSet indexSet];
-    Class k = objc_getClass("_TtC11TalkAppBase41BizboardCollectionCellWithoutSoundManager"); BOOL ad = KTOn(KTAds) && k && [cell isKindOfClass:k];
-    if (ad) cell.clipsToBounds = YES;
+    BOOL ad = isNewsAd(cell); fold(cell, ad);
     if (ad == [old containsIndex:p.section]) return;
     NSMutableIndexSet *now = [old mutableCopy]; if (ad) [now addIndex:p.section]; else [now removeIndex:p.section];
     objc_setAssociatedObject(l, kFlat, now, OBJC_ASSOCIATION_COPY_NONATOMIC);
     static int logged; if (logged++ < 20) KTLog(@"COLLAPSE news section=%ld ad=%d", (long)p.section, ad);
-    __weak UICollectionView *w = v; dispatch_async(dispatch_get_main_queue(), ^{
-        UICollectionView *x = w; if (!x) return; BOOL top = x.contentOffset.y <= -x.adjustedContentInset.top + 1;
-        [UIView performWithoutAnimation:^{ [x.collectionViewLayout invalidateLayout]; [x layoutIfNeeded]; if (top) x.contentOffset = CGPointMake(x.contentOffset.x, -x.adjustedContentInset.top); }];
-    });
+    __weak UICollectionView *w = v; dispatch_async(dispatch_get_main_queue(), ^{ UICollectionView *x = w; if (x) again(x); });
 }
 static BOOL installNews(void) {
     Class k = UICollectionViewCompositionalLayout.class; Method a = class_getInstanceMethod(k, @selector(initWithSectionProvider:)), b = class_getInstanceMethod(k, @selector(initWithSectionProvider:configuration:));
