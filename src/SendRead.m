@@ -5,6 +5,7 @@
 
 // "읽음 보내기": reports one room as read, only when asked, while reads are otherwise hidden.
 #import "KT.h"
+#import "Offsets.h"
 #import <CoreData/CoreData.h>
 #define CHATVC "_TtC9KakaoTalk26BaseChattingViewController"
 static const void *kItem = &kItem;
@@ -13,7 +14,7 @@ typedef void (*SelfFn)(__attribute__((swift_context)) void *self) __attribute__(
 static id controller(void) { Class k = objc_getClass("_TtC9KakaoTalk18ChatRoomController"); SEL s = sel_registerName("shared"); return [k respondsToSelector:s] ? ((id (*)(id, SEL))objc_msgSend)(k, s) : nil; }
 static int64_t onlineRoom(id c) { SEL s = sel_registerName("onlineChatRoomID"); return [c respondsToSelector:s] ? ((int64_t (*)(id, SEL))objc_msgSend)(c, s) : 0; }
 // The app syncs messages right after it reports leaving a room, and that marks everything received until then as read.
-static void leaveRoom(id c) { ((SelfFn)((uintptr_t)KTAppHeader() + 0x357c80))((__bridge void *)c); }
+static void leaveRoom(id c) { ((SelfFn)((uintptr_t)KTAppHeader() + OFF_LEAVE_ROOM))((__bridge void *)c); }
 static volatile BOOL gAnswered;   // set while the app handles the server's answer
 static void onAnswer(void *x) { gAnswered = YES; }
 static BOOL enter(UIViewController *v, id c) {   // the app's own report
@@ -23,7 +24,7 @@ static BOOL enter(UIViewController *v, id c) {   // the app's own report
     *((uint8_t *)(__bridge void *)v + ivar_getOffset(need)) = 1;
     uint32_t a = KTPasses(KTSiteEnter), b = KTPasses(KTSiteEnterAll);
     gAnswered = NO;
-    ((SelfFn)((uintptr_t)KTAppHeader() + 0xc455c0))((__bridge void *)v);
+    ((SelfFn)((uintptr_t)KTAppHeader() + OFF_ENTER_ROOM))((__bridge void *)v);
     BOOL ok = KTPasses(KTSiteEnter) > a && KTPasses(KTSiteEnterAll) > b;
     KTLog(@"SENDREAD gate1=%u gate2=%u ok=%d", KTPasses(KTSiteEnter) - a, KTPasses(KTSiteEnterAll) - b, ok); return ok;
 }
@@ -31,8 +32,8 @@ static BOOL enter(UIViewController *v, id c) {   // the app's own report
 static _Atomic int64_t gAllow; static BOOL gLeft, gSending;   // gLeft: the user left the room (or the app) while we were at it
 static int64_t idOf(id chat) { SEL s = sel_registerName("id"); return [chat respondsToSelector:s] ? ((int64_t (*)(id, SEL))objc_msgSend)(chat, s) : 0; }
 // "읽음" chosen by the user outside the room: such a room's syncs go out for a minute, or until it is opened. Where the app's calls return to tells who made them.
-static const uint32_t kAsked[] = {0x6a4328, 0xa5fa90, 0x137d908, 0x13d2dec, 0xabc634, 0x5fa4e4, 0xae24b8};   // to SyncMessageManager: a room's menu, editing the list (two), open chats, archive, a chat's actions, AI summary
-static const uint32_t kAskedAll[] = {0xa5cbb4, 0xa0f4a8};   // straight to the sync: "모두 읽음" for the channels, in the list and on their own page
+static const uint32_t kAsked[] = OFF_ASKED;   // to SyncMessageManager: a room's menu, editing the list (two), open chats, archive, a chat's actions, AI summary
+static const uint32_t kAskedAll[] = OFF_ASKED_ALL;   // straight to the sync: "모두 읽음" for the channels, in the list and on their own page
 static NSMutableDictionary<NSManagedObjectID *, NSNumber *> *gAsked;   // room -> until when, below 0 once used; guarded by itself
 static BOOL cameFrom(void **frame, const uint32_t *a, size_t n) { uintptr_t r = (uintptr_t)frame[1] - (uintptr_t)KTAppHeader(); for (size_t i = 0; i < n; i++) if (r == a[i]) return YES; return NO; }
 static void allow(NSManagedObjectID *room) { double t = CFAbsoluteTimeGetCurrent(); if (room) @synchronized (gAsked) { for (id k in gAsked.allKeys) if (t > fabs([gAsked[k] doubleValue])) [gAsked removeObjectForKey:k]; gAsked[room] = @(t + 60); } }   // many rooms may be waiting
@@ -185,12 +186,12 @@ static int64_t going(int64_t room, int64_t noSeen, int32_t scope) {   // any thr
 }
 #define I64(o) (*(const int64_t *)(r + (o)))
 #define I32(o) (*(const int32_t *)(r + (o)))
-static int64_t onWrite(const uint8_t *r) { return going(I64(0), r[0x24], I32(0x28)); }
-static int64_t onForward(const uint8_t *r) { return going(I64(0), r[0x14], 1); }
-static int64_t onMedia(const uint8_t *r) { return going(I64(0), r[0x14], I32(0x3c)); }
-static int64_t onSecret(const uint8_t *r) { return going(I64(0), r[0x60], 1); }
-static int64_t onPost(const uint8_t *r) { return going(I64(0x28), r[0x40], I32(0x7c)); }
-static uint32_t onQuick(const uint8_t *r, uint64_t ordinary) { return !ordinary || (KTHides(I64(0x130)) && !KTOn(KTReactRead)); }   // the app says "noSeen" only for a comment
+static int64_t onWrite(const uint8_t *r) { return going(I64(OFF_WRITE_ROOM), r[OFF_WRITE_NOSEEN], I32(OFF_WRITE_SCOPE)); }
+static int64_t onForward(const uint8_t *r) { return going(I64(OFF_FORWARD_ROOM), r[OFF_FORWARD_NOSEEN], 1); }
+static int64_t onMedia(const uint8_t *r) { return going(I64(OFF_MEDIA_ROOM), r[OFF_MEDIA_NOSEEN], I32(OFF_MEDIA_SCOPE)); }
+static int64_t onSecret(const uint8_t *r) { return going(I64(OFF_SECRET_ROOM), r[OFF_SECRET_NOSEEN], 1); }
+static int64_t onPost(const uint8_t *r) { return going(I64(OFF_POST_ROOM), r[OFF_POST_NOSEEN], I32(OFF_POST_SCOPE)); }
+static uint32_t onQuick(const uint8_t *r, uint64_t ordinary) { return !ordinary || (KTHides(I64(OFF_QUICK_ROOM)) && !KTOn(KTReactRead)); }   // the app says "noSeen" only for a comment
 static int64_t (*const kGoing[])(const uint8_t *) = {onWrite, onForward, onMedia, onSecret, onPost};   // KTSiteWrite and after
 static BOOL carries(const char *s) { static const char *const k[] = {"WRITE", "WRITEMEDIA", "FORWARD", "SWRITE", "POST"}; for (int i = 0; i < 5; i++) if (!strcmp(s, k[i])) return YES; return NO; }
 static void (*o_will)(id, SEL, BOOL), (*o_did)(id, SEL, BOOL), (*o_gone)(id, SEL, BOOL), (*o_normal)(id, SEL);
@@ -198,11 +199,11 @@ static void n_gone(id self, SEL c, BOOL a) { stopSending(); KTPickOver(self); o_
 static void n_will(id self, SEL c, BOOL a) { forbid(KTRoomOf(self)); o_will(self, c, a); refresh(self); }
 static void n_did(id self, SEL c, BOOL a) { o_did(self, c, a); gRoom = self; NSManagedObject *o = KTRoomOf(self); if (o) { gContext = o.managedObjectContext; gEntity = o.entity; } KTSettle(o); KTRoomShown(self); refresh(self); KTCheckMembers(self); KTLog(@"SENDREAD button items=%lu nav=%d", (unsigned long)((UIViewController *)self).navigationItem.rightBarButtonItems.count, ((UIViewController *)self).navigationController.navigationBarHidden); }
 static void n_normal(id self, SEL c) { o_normal(self, c); refresh(self); }
-// The command name of every request the app sends: counted, and asked whether it may go (see Gate.m). LocoPacket.header.method is a Swift String at +0x20.
+// The command name of every request the app sends: counted, and asked whether it may go (see Gate.m). LocoPacket.header.method is a Swift String at +0x20. (26.11.2)
 volatile double KTSyncSent;
 int KTPacket(const uint8_t *p, void *session) {   // any thread. 1 = do not send it
     if (!p) return 0;
-    uint8_t s[17]; memcpy(s, p + 0x20, 16); int n = (s[15] >> 4) == 0xE ? s[15] & 15 : 0; s[n] = 0;
+    uint8_t s[17]; memcpy(s, p + OFF_PACKET_METHOD, 16); int n = (s[15] >> 4) == 0xE ? s[15] & 15 : 0; s[n] = 0;
     for (int i = 0; i < n; i++) if ((s[i] < 'A' || s[i] > 'Z') && s[i] != '_') n = 0;
     if (n && !strcmp((char *)s, "PING")) return 0; if (n) KTUse([@"s:" stringByAppendingString:@((char *)s)], 1);
     if (n && KTHoldPacket(p, (char *)s, session)) return 1;

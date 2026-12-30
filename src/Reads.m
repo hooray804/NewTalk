@@ -6,6 +6,7 @@
 // "읽은 시각 기록": the server tells the app how far each member of a room has read, at the moment they read while the app is connected (also in the
 // background, when it is kept awake). Written down here, on this phone only: room, member, message number, time. No names, no text.
 #import "KT.h"
+#import "Offsets.h"
 #import <CoreData/CoreData.h>
 #import <sqlite3.h>
 #import <dlfcn.h>
@@ -91,7 +92,7 @@ static void n_marks(id c, SEL sel, NSArray *marks) {   // any thread, the one th
     uintptr_t from = (uintptr_t)__builtin_return_address(0) - (uintptr_t)KTAppHeader(); NSArray *was = KTOn(KTReadTimes) ? [get(c, "readMarks") copy] : nil; o_marks(c, sel, marks);
     if (!KTOn(KTReadTimes) || !marks.count || yes(c, "isMemoChat") || yes(c, "isPlusChat")) return;
     int64_t room = KTIDOf(c); if (room <= 0) return; double at = NSDate.date.timeIntervalSince1970;
-    BOOL live = KTSitesReady() && from > 0x73435c && from <= 0x7346ac;   // handle(decunreadResponses:): somebody read just now. Everything else brings older news
+    BOOL live = KTSitesReady() && from > OFF_READ_NOW_FROM && from <= OFF_READ_NOW_TO;   // handle(decunreadResponses:): somebody read just now. Everything else brings older news
     if (!live) {   // and may bring other members too, which the app sets after the marks: look once it is through with the room
         NSManagedObject *o = c; NSManagedObjectContext *x = o.managedObjectContext; if (x.concurrencyType == NSPrivateQueueConcurrencyType || x.concurrencyType == NSMainQueueConcurrencyType) [x performBlock:^{
             if (o.isDeleted || !o.managedObjectContext) return; NSArray *ids = [get(o, "activeMemberIDs") copy], *m = [get(o, "readMarks") copy]; if (!m.count || ids.count != m.count) return;

@@ -7,6 +7,7 @@
 // message leaves through LocoSession.writePacket(_:); patch.py asks there. A request that sends something into a locked room is not written. The app
 // would wait for its answer for ever, and with it every message after it, so its task is cancelled the app's own way: it ends with an error at once.
 #import "KT.h"
+#import "Offsets.h"
 #import <UserNotifications/UserNotifications.h>
 #import <dlfcn.h>
 static const char *const kSends[] = {"WRITE", "WRITEMEDIA", "FORWARD", "SWRITE", "POST", "MPOST", "SPOST", "SHIP", "MSHIP", "SSHIP"};
@@ -26,9 +27,9 @@ static int64_t numberAt(const uint8_t *p, size_t n, const char *a, const char *b
     return none;
 }
 static int64_t numberIn(const uint8_t *p, size_t n, const char *a, const char *b, int64_t none) { return numberAt(p, n, a, b, none, NULL); }
-static NSData *bodyOf(const uint8_t *p) {   // LocoPacket.body, a Data, at +0x30
+static NSData *bodyOf(const uint8_t *p) {   // LocoPacket.body, a Data, at +0x30 (26.11.2)
     static void *(*bridge)(uint64_t, uint64_t) __attribute__((swiftcall)); static dispatch_once_t t; dispatch_once(&t, ^{ bridge = dlsym(RTLD_DEFAULT, "$s10Foundation4DataV19_bridgeToObjectiveCSo6NSDataCyF"); });
-    return bridge ? CFBridgingRelease(bridge(*(const uint64_t *)(p + 0x30), *(const uint64_t *)(p + 0x38))) : nil;
+    return bridge ? CFBridgingRelease(bridge(*(const uint64_t *)(p + OFF_PACKET_BODY), *(const uint64_t *)(p + OFF_PACKET_BODY + 8))) : nil;
 }
 static void tellHeld(void) {   // any thread
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -47,14 +48,14 @@ static void giveUp(void *session, uint32_t packet) {
     if (!session || !load || !keep || !drop) return; keep(session);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{   // when the queue has noted it as being sent
         void *w = part(session, "_TtC9Messaging11LocoSession", "client"), *client = w ? load(w) : NULL, **c = part(client, "_TtC9Messaging10LocoClient", "carriageController"), **s = c ? part(*c, "_TtC9Messaging14LocoController", "session") : NULL; BOOL ok = s && *s == session;
-        if (ok) ((CancelFn)((uintptr_t)KTAppHeader() + 0x2fc092c))(packet, *c); KTLog(@"GATE request ended=%d", ok); if (client) drop(client); drop(session);
+        if (ok) ((CancelFn)((uintptr_t)KTAppHeader() + OFF_CANCEL_REQUEST))(packet, *c); KTLog(@"GATE request ended=%d", ok); if (client) drop(client); drop(session);
     });
 }
-int KTHoldPacket(const uint8_t *p, const char *name, void *session) {   // any thread. LocoPacket: header, then body (Data) at +0x30. 1 = do not write it
+int KTHoldPacket(const uint8_t *p, const char *name, void *session) {   // any thread. LocoPacket: header, then body (Data) at +0x30. 1 = do not write it (26.11.2)
     if (!KTLockedRooms().count) return 0; BOOL sends = NO; for (size_t i = 0; i < sizeof kSends / sizeof *kSends; i++) if (!strcmp(name, kSends[i])) sends = YES; if (!sends) return 0;
     @autoreleasepool {
         NSData *d = bodyOf(p); int64_t room = numberIn(d.bytes, d.length, "chatId", "c", 0); BOOL hold = KTNoSend(room); if (!room) KTLog(@"GATE no room in %s", name);
-        if (hold) { KTLog(@"GATE held %s", name); KTUse(@"b:send", 1); tellHeld(); giveUp(session, *(const uint32_t *)(p + 0x14)); } return hold;
+        if (hold) { KTLog(@"GATE held %s", name); KTUse(@"b:send", 1); tellHeld(); giveUp(session, *(const uint32_t *)(p + OFF_PACKET_ID)); } return hold;
     }
 }
 // "특정 메시지까지 읽음 보내기": a sync says with "cur" and "max" which messages this phone has, and the server takes that as read. Put the chosen message in their
@@ -64,7 +65,7 @@ int KTLimitSync(const uint8_t *p, void *session, int64_t room, int64_t upTo) {
         NSData *d = bodyOf(p); if (numberIn(d.bytes, d.length, "chatId", "c", 0) != room) return 0; static const char *const k[] = {"max", "cur"}; BOOL ok = YES;
         for (int i = 0; i < 2; i++) { const uint8_t *w = NULL; int64_t v = numberAt(d.bytes, d.length, k[i], NULL, 0, &w); if (w && v > upTo) memcpy((void *)w, &upTo, 8); else if (!w) ok = NO; }
         d = bodyOf(p); for (int i = 0; i < 2; i++) if (numberIn(d.bytes, d.length, k[i], NULL, INT64_MAX) > upTo) ok = NO;   // read it again: is it really in the request?
-        KTLog(@"GATE sync limited=%d", ok); if (!ok) giveUp(session, *(const uint32_t *)(p + 0x14)); return ok ? 1 : 2;
+        KTLog(@"GATE sync limited=%d", ok); if (!ok) giveUp(session, *(const uint32_t *)(p + OFF_PACKET_ID)); return ok ? 1 : 2;
     }
 }
 // A reply typed into a notification: stop it before the app makes a message of it.

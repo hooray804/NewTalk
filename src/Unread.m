@@ -5,6 +5,7 @@
 
 // Unread numbers in the list of rooms: the real number instead of "300+", and, only when asked, rooms that stay unread here too while reads are hidden.
 #import "KT.h"
+#import "Offsets.h"
 #import <CoreData/CoreData.h>
 static int64_t num(id o, const char *s) { return ((int64_t (*)(id, SEL))objc_msgSend)(o, sel_registerName(s)); }
 enum { kCap = 300 };   // the app also stores no more than this
@@ -14,8 +15,7 @@ static NSString *n_text(id c, SEL s) {
     int64_t n = num(c, "unreadCount"); return n > kCap ? [NSString stringWithFormat:@"%lld", n] : t;   // exactly 300 may have been cut off before
 }
 // Where the app says "seen" because a room was looked at. The last one before kMine is Siri reading messages out. Reads on another device, "mark as read" in the list and the server's own numbers come from elsewhere.
-static const struct { uint32_t from, to; } kSeen[] = {{0xc57e54, 0xc57f54}, {0xc59474, 0xc5952c}, {0xc90490, 0xc90558}, {0x11e7588, 0x11e7650}, {0x11e8b38, 0x11e8c0c}, {0x72c640, 0x72c650}, {0x94741c, 0x947a6c},
-    {0x7038f0, 0x7043f4}, {0x7053e8, 0x705e20}};
+static const struct { uint32_t from, to; } kSeen[] = {OFF_SEEN, OFF_SEEN_SENDING};
 enum { kMine = 7 };   // from here on: my own message went out. That is a read only when it was sent as one, see going() in SendRead.m
 static BOOL bySeeing(id c, void *back) {
     if (!KTOn(KTKeepUnread) || !KTSitesReady()) return NO;

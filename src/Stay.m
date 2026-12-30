@@ -7,6 +7,7 @@
 // silence, mixed with whatever else plays, keeps it awake, so its connection stays open and it shows its own notifications for new messages. A connection that breaks meanwhile is made again.
 // It is mixed in, so it never shows as "now playing" and stops nobody else's music. Nothing here reads a message. It ends when the user closes the app from the app switcher, and it costs battery.
 #import "KT.h"
+#import "Offsets.h"
 #import <AVFoundation/AVFoundation.h>
 #import <Network/Network.h>
 #import <UserNotifications/UserNotifications.h>
@@ -35,17 +36,17 @@ enum { kEvery = 170, kLook = 60, kSoon = 5, kLeast = 30, kMost = 300 };   // sec
 static double gPinged, gTried, gWait; static nw_path_monitor_t gPath; static BOOL gNet; static NSTimer *gNext;   // main thread
 static uintptr_t at(uintptr_t off) { return (uintptr_t)KTAppHeader() + off; }
 static void *shared(uintptr_t off) { void **p = KTSitesReady() ? ((void **(*)(void))at(off))() : NULL; return p ? *p : NULL; }
-static BOOL linked(void) { void *c = shared(0x2fa6894); return c && ((StateFn)at(0x2fa6b18))(c) == 2; }   // LocoClient: 0 = no connection, 1 = logging in, 2 = logged in
+static BOOL linked(void) { void *c = shared(OFF_CLIENT); return c && ((StateFn)at(OFF_CLIENT_STATE))(c) == 2; }   // LocoClient: 0 = no connection, 1 = logging in, 2 = logged in
 // LocoPingHelper.forcePing(): the app only asks whether its connection still stands while it is being used. Without an answer it drops the connection.
 static void ping(void) {
     double now = CFAbsoluteTimeGetCurrent(); if (now - gPinged < kEvery) return; gPinged = now;
-    void *one = shared(0x7516c8); if (one) ((SelfFn)at(0x751ba8))(one), KTUse(@"x:ping", 1); KTLog(@"STAY pinged %d", one != NULL);
+    void *one = shared(OFF_PING); if (one) ((SelfFn)at(OFF_PING_FORCE))(one), KTUse(@"x:ping", 1); KTLog(@"STAY pinged %d", one != NULL);
 }
 // LocoSessionStarter.start(): the app logs in again by itself only while it is on the screen. In the background it is asked for one attempt at a time.
-static void login(BOOL repeat, DoneFn done) { ((LoginFn)at(0x60e328))(NO, repeat, done, NULL); }
+static void login(BOOL repeat, DoneFn done) { ((LoginFn)at(OFF_LOGIN))(NO, repeat, done, NULL); }
 // After a change of network in the background the app logs in as soon as it is opened. Over a login that already stands, that one would never end.
 static void settle(void) {
-    char *s = linked() ? shared(0x77d204) : NULL; void *x = s ? *(void **)(s + 0x10) : NULL; Ivar i = x ? class_getInstanceVariable(object_getClass((__bridge id)x), "networkChangedOnBackground") : NULL;
+    char *s = linked() ? shared(OFF_STRATEGY) : NULL; void *x = s ? *(void **)(s + OFF_STRATEGY_STATE) : NULL; Ivar i = x ? class_getInstanceVariable(object_getClass((__bridge id)x), "networkChangedOnBackground") : NULL;
     if (i) *((char *)x + ivar_getOffset(i)) = 0;
 }
 static SWIFT void answered(uint8_t r, SELF c) {   // 0 = logged in, 1 = logged in and there are new messages, 2 = failed or not allowed now, 3 = already logging in, 4 = was logged in, 5 = given up
@@ -56,7 +57,7 @@ static void soon(double wait);
 static void relink(void) {
     double now = CFAbsoluteTimeGetCurrent(), left = gTried + MAX(gWait, kLeast) - now; if (!gLook || !gNet || !KTSitesReady() || linked()) return;
     if (left > 0) { soon(left); return; }   // not earlier, but not later either
-    char *me = shared(0x7184c4); if (me && me[0x10]) return;   // the server refused this account: not again before the user has opened the app
+    char *me = shared(OFF_ACCOUNT); if (me && me[OFF_ACCOUNT_REFUSED]) return;   // the server refused this account: not again before the user has opened the app
     gTried = now; gWait = MIN(MAX(gWait * 2, kLeast), kMost); KTUse(@"x:login", 1); login(NO, answered);
 }
 static void soon(double wait) { [gNext invalidate]; gNext = [NSTimer scheduledTimerWithTimeInterval:wait repeats:NO block:^(NSTimer *t) { gNext = nil; relink(); }]; }   // one at a time

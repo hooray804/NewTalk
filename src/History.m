@@ -6,6 +6,7 @@
 // Earlier text of an edited message. The app already keeps some of it with the message (the first text and the one before the last edit); this decodes and shows it.
 // The ones in between are kept here as well, from the first edit seen on: these texts, and nothing else of a message, are in Library/NewTalk/edits.plist. They are never logged.
 #import "Page.h"
+#import "Offsets.h"
 #import <dlfcn.h>
 typedef struct { void *index, *revisions, *entries; } History;
 typedef struct { uint64_t text[2]; int32_t revision; uint8_t noRevision; } Entry;   // 24 bytes in the array
@@ -76,7 +77,7 @@ int64_t KTEditsIn(NSDictionary *d) {   // adds what is not here yet; -1 = could 
 static NSArray<NSArray *> *fromApp(void *msg) {   // [[revision, text], ...], oldest first
     if (!gReady) return nil;
     BOOL first = !gProven; if (first) probe(YES);
-    History h = ((DecodeFn)((uintptr_t)KTAppHeader() + 0x4bc1e0c))(msg);
+    History h = ((DecodeFn)((uintptr_t)KTAppHeader() + OFF_EDIT_HISTORY))(msg);
     NSMutableArray *all = [NSMutableArray array]; int64_t n = h.entries ? *(int64_t *)((char *)h.entries + 16) : 0;
     if (n > 0 && gProven < 2 && !first) { first = YES; probe(YES); }
     if (n > 0 && n <= 16) for (int64_t i = 0; i < n; i++) {

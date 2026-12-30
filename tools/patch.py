@@ -7,127 +7,128 @@
 Each site branches to a small stub in the empty header padding. The stub reads a switch byte that the dylib owns
 (0 = feature on, so a dylib problem never exposes a read), counts the hit, then either does the replacement or runs the original instruction.
 Every site is verified against the original bytes first; nothing is written unless all match."""
-import sys, struct
-TABLE, CODE = 0x7000, 0x7100          # inside the zero padding between the load commands and __text (0x8000)
-SLOT = 0x8ff3800                      # zero-filled tail of __DATA, after the last section (ends 0x8ff37f8)
+import pathlib, re, struct, sys, types
+try: numbers = (pathlib.Path(__file__).resolve().parent.parent / 'src' / 'Offsets.h').read_text(encoding='utf-8')
+except OSError: sys.exit('STOP: src/Offsets.h not found. Keep this script in the folder it came in. Nothing written.')
+OFF = types.SimpleNamespace(**{name: int(n, 0) for name, n in re.findall(r'^#define OFF_(\w+) +(0x[0-9a-f]+|\d+)\b', numbers, re.M)})   # all positions in the app
 I = lambda h: struct.unpack('<I', bytes.fromhex(h))[0]
 RET, MOV_W1_0, MOV_X23_X1 = 0xd65f03c0, 0x52800001, 0xaa0103f7
 MOV_X22_X23, MOV_X25_X24, MOV_X25_X0, STUR_ZERO_FP_58 = 0xaa1703f6, 0xaa1803f9, 0xaa0003f9, 0xf81a83bf
-HITS, PASS, CALL, MOST = 64, 320, 576, 64   # layout of the slot: switch bytes, hit counters, pass counters, callback pointers, for up to 64 sites (Switches.m has the same)
+TABLE, CODE, TEXT, SLOT, HITS, PASS, CALL, MOST = OFF.TABLE, OFF.CODE, OFF.TEXT, OFF.SLOT, OFF.SLOT_HITS, OFF.SLOT_PASS, OFF.SLOT_CALL, 64   # MOST: how many sites fit
 # (name, site, original bytes, action, how to run the original instruction)
 #   action: list of words, 'next' (go on after the site) and ('b', target), or one of ('b', target[, words]), ('call', target), ('ask', register, target[, words]), ('maybe', register, target[, words, second register]), ('replace', register, register[, words, target]); None and 'report' only watch.
 #   original: 'copy' or (inverted-condition word that skips 8 bytes, target)
 SITES = [
   # updateChatRewriteMessage(_:byHost:): right after the app worked out which message to delete (x0 = its log ID).
   # Tell the dylib that ID, then take the app's own "no such message" exit, so the stored original is kept.
-  ('keep deleted messages', 0x82eca8, None, ('call', 0x82ef74), 'copy'),
+  ('keep deleted messages', OFF.SITE_DELETED, None, ('call', OFF.EXIT_DELETED), 'copy'),
   # SendTypingActionUseCase.onTypingAction(type:): the only place that sends "typing".
-  ('typing', 0xdf36e4, 'e923ba6dfa6701a9f85f02a9f65703a9', [RET], 'copy'),
+  ('typing', OFF.SITE_TYPING, 'e923ba6dfa6701a9f85f02a9f65703a9', [RET], 'copy'),
   # Reply to each received message: encode notiRead = false. The request does not say which room, so the dylib goes by the room on screen.
-  ('read: message reply', 0x307379c, '81024039b6ffff97fd7bc1a8', ('ask', 20, 0x30737a0, [MOV_W1_0]), 'copy'),
+  ('read: message reply', OFF.SITE_REPLY, '81024039b6ffff97fd7bc1a8', ('ask', 20, OFF.SITE_REPLY + 4, [MOV_W1_0]), 'copy'),
   # ensureChatOnRoomIfPossible(): the app's own "not needed" exit.
-  ('read: room enter', 0xc455e4, '010d0054f30314aab4300194a00c00b4', ('b', 0xc45784), (0x54000040, 0xc45784)),
+  ('read: room enter', OFF.SITE_ENTER, '010d0054f30314aab4300194a00c00b4', ('b', OFF.EXIT_ENTER), (0x54000040, OFF.EXIT_ENTER)),
   # updateChatRoom(_:): every room-enter report passes here. Take the app's own "could not enter" exit, which still tells the caller: a team room
   # asks for its details (old-message bar, host) after that, whether or not entering worked. The dylib lets the site above through, so only this one blocks.
-  ('read: room enter (all paths)', 0xc58a60, '280d00373a0f40f9200740ade08713ad', ('b', 0xc589e8), (0x36000048, 0xc58c04)),
+  ('read: room enter (all paths)', OFF.SITE_ENTER_ALL, '280d00373a0f40f9200740ade08713ad', ('b', OFF.EXIT_ENTER_ALL), (0x36000048, OFF.ELSE_ENTER_ALL)),
   # requestUpdateSeen(withChatRoomID:completion:): the 10 second refresh; the app's own "not connected" exit. x25 = the room's ID.
-  ('read: 10 s refresh', 0x3574c8, None, ('ask', 25, 0x357580), (0x35000053, 0x357580)),
+  ('read: 10 s refresh', OFF.SITE_REFRESH, None, ('ask', 25, OFF.EXIT_REFRESH), (0x35000053, OFF.EXIT_REFRESH)),
   # Launch badge sync, once per room: the app's own "room not found" exit, which goes on to the next room. x0 = the room, owned here: the dylib
   # releases it when it says no.
-  ('read: launch badge sync', 0x779d88, '000500b4f40300aad95646a9', ('ask', 0, 0x779e28), (0xb5000040, 0x779e28)),
+  ('read: launch badge sync', OFF.SITE_LAUNCH_BADGE, '000500b4f40300aad95646a9', ('ask', 0, OFF.EXIT_LAUNCH_BADGE), (0xb5000040, OFF.EXIT_LAUNCH_BADGE)),
   # syncMessages(chat:byForce:_:): the app's own "this kind of room has nothing to sync" exit. The dylib is asked for each room (x25 = the chat)
   # and answers 0 to let this one go out; without an answer it is held back.
-  ('read: message sync', 0x305730, '75908095e0080036e04d7f95', ('ask', 25, 0x305734), (0x37000040, 0x30584c)),
+  ('read: message sync', OFF.SITE_SYNC_MESSAGES, '75908095e0080036e04d7f95', ('ask', 25, OFF.SITE_SYNC_MESSAGES + 4), (0x37000040, OFF.ELSE_SYNC_MESSAGES)),
   # Counted only, for diagnosis.
-  ('count: syncBadge', 0x2fdf6c, None, None, 'copy'),
+  ('count: syncBadge', OFF.SITE_SYNC_BADGE, None, None, 'copy'),
   # Chat table, cellForRow: x0 = the message for the row. Only reported to the dylib.
-  ('report: cell message', 0xda472c, None, 'report', 'copy'),
+  ('report: cell message', OFF.SITE_ROW, None, 'report', 'copy'),
   # LocoSession.writePacket(_:): x0 = the packet about to be sent. The dylib counts it by its command name, and answers 1 for a message to a room
   # where sending is off: then the function returns without writing. Nothing but the prologue has run. x20 = the session, given as well.
-  ('packet sent', 0x2fd33a4, None, ('maybe', 0, 0x2fd3950, [], 20), 'copy'),
+  ('packet sent', OFF.SITE_PACKET, None, ('maybe', 0, OFF.EXIT_PACKET, [], 20), 'copy'),
   # Loading the names for the @ list: a one-to-one room skips its members (tbnz w0, #0, 0x15ef154). Go on as a group room does;
-  # the next checks still leave out open one-to-one rooms and the room with oneself.
-  ('mention in one-to-one', 0x15ef140, 'a0000037e00314aa1ee83495200a0036', ('b', 0x15ef144), (0x36000040, 0x15ef154)),
+  # the next checks still leave out open one-to-one rooms and the room with oneself. (26.11.2)
+  ('mention in one-to-one', OFF.SITE_MENTION, 'a0000037e00314aa1ee83495200a0036', ('b', OFF.SITE_MENTION + 4), (0x36000040, OFF.ELSE_MENTION)),
   # Inside handle(chatOnRoomResponse:for:in:), which only runs when the server let us in.
-  ('report: enter answered', 0x72c94c, 'c2a645391f00026b', 'report', 'copy'),
+  ('report: enter answered', OFF.SITE_ANSWER, 'c2a645391f00026b', 'report', 'copy'),
   # Uploading a message's file: x0, x1 = its path (Swift String?), just worked out and not read yet. Reported with the message.
-  ('report: upload', 0x42d830, 'f60300aaf90301aaa6877b95', ('report', 20), 'copy'),
-  ('report: upload (older way)', 0x70ccc8, 'f50300aaf90301aae80240f9', ('report', 19), 'copy'),
-  ('report: upload (secret chat)', 0x70e448, 'f30300aaf80301aa680340f9', ('report', 23), 'copy'),
-  ('report: upload (shared)', 0x70f9b4, 'fb0300aafa0301aae80240f9', ('report', 23), 'copy'),
+  ('report: upload', OFF.SITE_UPLOAD, 'f60300aaf90301aaa6877b95', ('report', 20), 'copy'),
+  ('report: upload (older way)', OFF.SITE_UPLOAD_OLD, 'f50300aaf90301aae80240f9', ('report', 19), 'copy'),
+  ('report: upload (secret chat)', OFF.SITE_UPLOAD_SECRET, 'f30300aaf80301aa680340f9', ('report', 23), 'copy'),
+  ('report: upload (shared)', OFF.SITE_UPLOAD_SHARE, 'fb0300aafa0301aae80240f9', ('report', 23), 'copy'),
   # Viewer for a profile picture or background, as it appears: menu(edit: w0, save: w1), both "is it mine". Always offer save.
-  ('save in profile viewer', 0x40d0a14, '01010012f40315aae20317aa', [0x52800021, 'next'], 'copy'),
+  ('save in profile viewer', OFF.SITE_PROFILE_SAVE, '01010012f40315aae20317aa', [0x52800021, 'next'], 'copy'),
   # Menu of a profile post with a picture or a video, at the common exit: x19 = the list to return, x21 = the post.
-  ('save in picture post', 0x3f7ac10, 'e00313aafd7b48a9f44f47a9', ('replace', 19, 21), 'copy'),
-  ('save in video post', 0x3f827bc, 'e00313aafd7b48a9f44f47a9', ('replace', 19, 21), 'copy'),
+  ('save in picture post', OFF.SITE_POST_IMAGE, 'e00313aafd7b48a9f44f47a9', ('replace', 19, 21), 'copy'),
+  ('save in video post', OFF.SITE_POST_VIDEO, 'e00313aafd7b48a9f44f47a9', ('replace', 19, 21), 'copy'),
   # Building the model of a picture or video post: the app's object that does the saving is made only for one's own posts (tbz w20 = is it mine).
-  ('saving a picture post', 0x3f7b084, '94060036b703183848008052a8831638', ['next'], (0x37000054, 0x3f7b154)),
-  ('saving a video post', 0x3f82f40, '94080036b703183848008052a8831638', ['next'], (0x37000054, 0x3f83050)),
+  ('saving a picture post', OFF.SITE_SAVE_IMAGE, '94060036b703183848008052a8831638', ['next'], (0x37000054, OFF.ELSE_SAVE_IMAGE)),
+  ('saving a video post', OFF.SITE_SAVE_VIDEO, '94080036b703183848008052a8831638', ['next'], (0x37000054, OFF.ELSE_SAVE_VIDEO)),
   # Open chat tab. The list of inner screens leaves out short form when it is not available (tbnz w0 = available): go on as if it is not.
-  ('no short form', 0x17797f0, 'a0080037080080d2760a40f9df0208eb', ['next'], (0x36000040, 0x1779904)),
+  ('no short form', OFF.SITE_SHORTS, 'a0080037080080d2760a40f9df0208eb', ['next'], (0x36000040, OFF.ELSE_SHORTS)),
   # Building the community posts and the recommended posts below the rooms: the app's own "no posts" exits (tbz w0 = there are some).
-  ('no community posts', 0x13b5658, '60030036f40313aa62faff97f40300aa', ('b', 0x13b56c4), (0x37000040, 0x13b56c4)),
-  ('no recommended posts', 0x13b592c, '60140036662e0094f80300aa40470390', ('b', 0x13b5bb8), (0x37000040, 0x13b5bb8)),
+  ('no community posts', OFF.SITE_COMMUNITY, '60030036f40313aa62faff97f40300aa', ('b', OFF.EXIT_COMMUNITY), (0x37000040, OFF.EXIT_COMMUNITY)),
+  ('no recommended posts', OFF.SITE_RECOMMEND, '60140036662e0094f80300aa40470390', ('b', OFF.EXIT_RECOMMEND), (0x37000040, OFF.EXIT_RECOMMEND)),
   # fetchNextFeedItems(force:): the app's own "already loading" exit (tbnz w0 = is loading), when the dylib says so.
-  ('fewer requests for posts', 0x13b1f78, '80000037d42a40f990400094e0000036', ('ask', 0, 0x13b1f88), (0x36000040, 0x13b1f88)),
+  ('fewer requests for posts', OFF.SITE_POSTS, '80000037d42a40f990400094e0000036', ('ask', 0, OFF.EXIT_POSTS), (0x36000040, OFF.EXIT_POSTS)),
   # A reaction is sent: x0 = the room's ID, x28 = what (0 add, 1 add as well, 2 remove). All arguments are saved by then.
-  ('report: reaction', 0x7ce484, '880240f9c8a600f96f0e009408805ff8', ('report', 28), 'copy'),
+  ('report: reaction', OFF.SITE_REACT, '880240f9c8a600f96f0e009408805ff8', ('report', 28), 'copy'),
   # The older way: x0 = which (0 = take back), x1 = the room's ID.
-  ('report: reaction (older way)', 0x7df140, 'fb0300aaec10e197f010e19790cf0390', ('report', 26), 'copy'),
+  ('report: reaction (older way)', OFF.SITE_REACT_OLD, 'fb0300aaec10e197f010e19790cf0390', ('report', 26), 'copy'),
   # A message was deleted for everyone and only kept here: no reactions, replies or comments on it. Asked with the message once x30 is saved;
   # each takes the function's own early exit. Every reaction, new or older way, first works out the room (x20 = the message);
   # answer "no room", and all six callers stop by themselves. Reply (x1), comment (x0).
-  ('gone: reaction', 0x7df88c, 'f30300aa80e3e39708d940f9', ('ask', 20, 0x7df8f0), 'copy'),
-  ('gone: reply', 0xc6e604, 'f30301aa280040f97aa8d197', ('ask', 1, 0xc6e77c), 'copy'),
-  ('gone: comment', 0xc70544, 'f50314aaaa40d497aaa0d197', ('ask', 0, 0xc706c0), 'copy'),
+  ('gone: reaction', OFF.SITE_REACTION, 'f30300aa80e3e39708d940f9', ('ask', 20, OFF.EXIT_REACTION), 'copy'),
+  ('gone: reply', OFF.SITE_REPLY_START, 'f30301aa280040f97aa8d197', ('ask', 1, OFF.EXIT_REPLY_START), 'copy'),
+  ('gone: comment', OFF.SITE_COMMENT, 'f50314aaaa40d497aaa0d197', ('ask', 0, OFF.EXIT_COMMENT), 'copy'),
   # showPush(...markRead:...): a message for the room on screen adds nothing to its unread count (w8 = is it on screen). Count it as well.
-  ('count in an open room', 0x7620a4, 'c83641393b008052e8000037', ('ask', 21, 0x7620a8, [0x52800008]), 'copy'),
+  ('count in an open room', OFF.SITE_OPEN_ROOM, 'c83641393b008052e8000037', ('ask', 21, OFF.SITE_OPEN_ROOM + 4, [0x52800008]), 'copy'),
   # The number beside a message: somebody else's message in a one-to-one room gets none (cbz w0 = other rooms): go on as in other rooms.
-  ('count in one-to-one rooms', 0x346e48, '00010034e0031aaaac877f95', ('ask', 26, 0x346e68), (0x35000040, 0x346e68)),
+  ('count in one-to-one rooms', OFF.SITE_ONE_TO_ONE, '00010034e0031aaaac877f95', ('ask', 26, OFF.EXIT_ONE_TO_ONE), (0x35000040, OFF.EXIT_ONE_TO_ONE)),
   # Then it asks the room (x26) how far I have read, and adds me if told to (w23). The dylib answers both, knowing the author (x24); x1 = 0 leaves w23 as the app had it (cbz x1).
-  ('count me as well', 0x346eb8, 'e0031aaa698e7f95e50300aa', ('replace', 26, 24, [0xb4000041, MOV_X23_X1], 0x346ec0), 'copy'),
+  ('count me as well', OFF.SITE_MY_COUNT, 'e0031aaa698e7f95e50300aa', ('replace', 26, 24, [0xb4000041, MOV_X23_X1], OFF.EXIT_MY_COUNT), 'copy'),
   # The requests that send a message (x24), where the value of "noSeen" is read for writing: text, forwarded, picture and video, secret chat, older upload.
   # Without it the server marks everything before my message as read. The dylib answers with the value to send.
-  ('no read with: message', 0x309f4fc, '0093403988008052de25ff97', ('replace', 24, 24), 'copy'),
-  ('no read with: forwarded', 0x3009fe4, '0053403968008052a8c31b38', ('replace', 24, 24), 'copy'),
-  ('no read with: media', 0x30262b4, '005340396800805294080094', ('replace', 24, 24), 'copy'),
-  ('no read with: secret chat', 0x3067a0c, '00834139280180529a040094', ('replace', 24, 24), 'copy'),
-  ('no read with: older upload', 0x309cc70, '000341398801805237040094', ('replace', 24, 24), 'copy'),
+  ('no read with: message', OFF.SITE_WRITE, '0093403988008052de25ff97', ('replace', 24, 24), 'copy'),
+  ('no read with: forwarded', OFF.SITE_FORWARD, '0053403968008052a8c31b38', ('replace', 24, 24), 'copy'),
+  ('no read with: media', OFF.SITE_MEDIA, '005340396800805294080094', ('replace', 24, 24), 'copy'),
+  ('no read with: secret chat', OFF.SITE_SECRET, '00834139280180529a040094', ('replace', 24, 24), 'copy'),
+  ('no read with: older upload', OFF.SITE_POST, '000341398801805237040094', ('replace', 24, 24), 'copy'),
   # The app's own jailbreak check, just after its start: its "yes" exit, only when the dylib says so (a test of what follows). Never without the dylib.
-  ('jailbreak check', 0x637d58, '540280d21400faf2000080d2', ('maybe', 20, 0x637e8c), 'copy'),
+  ('jailbreak check', OFF.SITE_JAIL, '540280d21400faf2000080d2', ('maybe', 20, OFF.EXIT_JAIL), 'copy'),
   # Building the list of short forms: the branch for a place that waits for an ad (type "contentAD"). It would stay black, so take the exit the
   # other types have for an item without content, which goes on to the next one; that exit wants x22 and x25 set first.
-  ('no ad places in short form', 0x47b38ec, 'e00313aae10740f9e924ff96', ('b', 0x47b3a70, [MOV_X22_X23, MOV_X25_X24]), 'copy'),
+  ('no ad places in short form', OFF.SITE_SHORT_AD, 'e00313aae10740f9e924ff96', ('b', OFF.EXIT_SHORT_AD, [MOV_X22_X23, MOV_X25_X24]), 'copy'),
   # addBottomBannerViewIfNeeded(): the notice above the tab bar about an event or an ad (tbz w0 = these notices are in use). Leave without one.
-  ('no notice above the tabs', 0x15cbe3c, '600a0036d383c297f70300aa', ('b', 0x15cc010), (0x37000040, 0x15cbf88)),
+  ('no notice above the tabs', OFF.SITE_TAB_NOTICE, '600a0036d383c297f70300aa', ('b', OFF.EXIT_TAB_NOTICE), (0x37000040, OFF.ELSE_TAB_NOTICE)),
   # More tab: the ad's place starts with a guessed height of 217 until the answer is in (x8, stored for the first value). Start with 0, as its
   # sister above does, so nothing jumps.
-  ('no guessed height in More', 0x32f3ae0, 'a8831af8217702b0218047f9', [STUR_ZERO_FP_58, 'next'], 'copy'),
+  ('no guessed height in More', OFF.SITE_MORE_AD, 'a8831af8217702b0218047f9', [STUR_ZERO_FP_58, 'next'], 'copy'),
   # Friends tab. The group "AI" gets its people here (x26 = how many): go on as if there were none, which leaves the group out.
-  ('no AI group in friends', 0x29d4ca0, 'ba0a40f939c00290399744f95a0700b4', [0xd280001a, 'next'], 'copy'),
+  ('no AI group in friends', OFF.SITE_FRIENDS_AI, 'ba0a40f939c00290399744f95a0700b4', [0xd280001a, 'next'], 'copy'),
   # The rows above the friends (birthdays, recommended friends, channels) are made when there is something to count: skip the recommended ones (x19 = how many).
-  ('no recommended friends row', 0x29efd44, '7f0600f1ab020054e00317aa9981e494', ('b', 0x29efd9c), 'copy'),
+  ('no recommended friends row', OFF.SITE_RECOMMEND_FRIENDS, '7f0600f1ab020054e00317aa9981e494', ('b', OFF.EXIT_RECOMMEND_FRIENDS), 'copy'),
   # More tab: its pages come from the server as names, and one function turns a name into a page: 2 = games, 4 = a name the app does not know (w8).
   # Make games such a name: no chip for it, and a link to it opens the first page, as for any unknown one.
-  ('no games page in More', 0x87ad00, '8032889afd7b41a9f44fc2a8c0035fd6', [0x9a883280, 0x7100081f, 0x1a800100, 'next'], 'copy'),
+  ('no games page in More', OFF.SITE_GAMES, '8032889afd7b41a9f44fc2a8c0035fd6', [0x9a883280, 0x7100081f, 0x1a800100, 'next'], 'copy'),
   # Tapping the tab again, at the top, goes to the next page (x21 = its place in the list), and to the first one when that is unknown. Step over it instead.
-  ('More tapped again: skip games', 0x865be8, '081c00121f110071e003801a02000014', [0x12001c08, 0x7100111f, 0x54000040, 'next', 0xaa1503f4, ('b', 0x865c04)], 'copy'),
+  ('More tapped again: skip games', OFF.SITE_GAMES_NEXT, '081c00121f110071e003801a02000014', [0x12001c08, 0x7100111f, 0x54000040, 'next', 0xaa1503f4, ('b', OFF.EXIT_GAMES_NEXT)], 'copy'),
   # The groups of services in the More tab (x0 = the list), each time the screen reads them. The dylib puts them into the user's order.
-  ('report: services in More', 0x32f43b4, 'fd7b43a9f44f42a9f65741a9ff030191', ('report', 0), 'copy'),
+  ('report: services in More', OFF.SITE_SERVICES, 'fd7b43a9f44f42a9f65741a9ff030191', ('report', 0), 'copy'),
   # "May it snow in rooms now?" (a flag of the account and the setting under Lab): always yes.
-  ('snow in rooms', 0x66b094, 'f657bda9f44f01a9fd7b02a9fd830091', [0x52800020, RET], 'copy'),
+  ('snow in rooms', OFF.SITE_SNOW, 'f657bda9f44f01a9fd7b02a9fd830091', [0x52800020, RET], 'copy'),
   # SyncMessageManager.sync(objectID:byForce:completion:): x0 = the room's object ID, with the frame set up, so the dylib can tell who called.
-  ('report: sync asked for', 0x36e844, 'f70300aaacffff97f60300aaf50301aa', 'report', 'copy'),
-  # A reply typed into a notification, which goes out by HTTP: w25 = its "noSeen", x22 = the task (the room's ID at +0x130), x21 = 1 for an ordinary room.
-  ('no read with: reply in a notification', 0x62dd70, 'f9079f1ad5a640f9000080d206b57295', ('replace', 22, 21, [MOV_X25_X0], 0x62dd74), 'copy'),
+  ('report: sync asked for', OFF.SITE_SYNC_ASKED, 'f70300aaacffff97f60300aaf50301aa', 'report', 'copy'),
+  # A reply typed into a notification, which goes out by HTTP: w25 = its "noSeen", x22 = the task (the room's ID at +0x130), x21 = 1 for an ordinary room. (26.11.2)
+  ('no read with: reply in a notification', OFF.SITE_QUICK_REPLY, 'f9079f1ad5a640f9000080d206b57295', ('replace', 22, 21, [MOV_X25_X0], OFF.SITE_QUICK_REPLY + 4), 'copy'),
 ]
-BEFORE = {0x305730: 4}                # the original bytes above start this much before the site
-EXPECT = {0x3574c8: 'd305003476', 0x2fdf6c: 'ff4303d1', 0x82eca8: 'f80300aa', 0xda472c: 'fa0300aa', 0x2fd33a4: 'f30300aa'}
+BEFORE = {OFF.SITE_SYNC_MESSAGES: 4}                # the original bytes above start this much before the site
+EXPECT = {OFF.SITE_REFRESH: 'd305003476', OFF.SITE_SYNC_BADGE: 'ff4303d1', OFF.SITE_DELETED: 'f80300aa', OFF.SITE_ROW: 'fa0300aa', OFF.SITE_PACKET: 'f30300aa'}
 # Functions the dylib calls itself: ensureChatOnRoomIfPossible(), ChatMessage's edit history decoder,
 # LocoPingHelper (its one object, and forcePing()), ChatRoomController's "left the room" (reports it, then clears onlineChatRoomID),
 # LocoClient (its one object, and its login status), LocoSessionStarter.start(), the one LocoLoginStrategy, the one object with the state of the account.
-CALLED = {0xc589e8: 'f32f40f9d31000b4', 0x7516c8: '481b04d0081144f9', 0x751ba8: 'ff8302d1f65707a9', 0xc455c0: 'e0031eaa', 0x357c80: 'f44fbea9fd7b01a9', 0x4bc1e0c: 'e0031eaa3186d196',
-  0x2fa6894: 'e0031eaab01e0094', 0x2fa6b18: 'ff4301d1f44f03a9', 0x60e328: 'ff0303d1fc6f06a9', 0x77d204: 'e81904d0086546f9', 0x7184c4: 'e0031eaa930f0094'}
+CALLED = {OFF.EXIT_ENTER_ALL: 'f32f40f9d31000b4', OFF.PING: '481b04d0081144f9', OFF.PING_FORCE: 'ff8302d1f65707a9', OFF.ENTER_ROOM: 'e0031eaa', OFF.LEAVE_ROOM: 'f44fbea9fd7b01a9', OFF.EDIT_HISTORY: 'e0031eaa3186d196',
+  OFF.CLIENT: 'e0031eaab01e0094', OFF.CLIENT_STATE: 'ff4301d1f44f03a9', OFF.LOGIN: 'ff0303d1fc6f06a9', OFF.STRATEGY: 'e81904d0086546f9', OFF.ACCOUNT: 'e0031eaa930f0094'}
 MOV = lambda d, r: 0xaa0003e0 | r << 16 | d
 
 def b(pc, to):
@@ -172,7 +173,7 @@ def stub(i, pc, site, word, action, orig):
 check = '--check' in sys.argv; path = sys.argv[-1]
 with open(path, 'rb') as f: data = bytearray(f.read())
 n, sz = struct.unpack_from('<II', data, 16)
-if 32 + sz > TABLE - 256 or any(data[TABLE:0x8000]): sys.exit('STOP: header padding is not free. Nothing written.')
+if 32 + sz > TABLE - 256 or any(data[TABLE:TEXT]): sys.exit('STOP: header padding is not free. Nothing written.')
 pos = 32; ok = False
 for _ in range(n):
     c, s = struct.unpack_from('<II', data, pos)
@@ -189,7 +190,7 @@ for i, (name, off, orig, action, how) in enumerate(SITES):
     w = stub(i, pc, off, struct.unpack_from('<I', data, off)[0], action, how)
     out.append((off, struct.pack('<I', b(off, pc)))); out.append((pc, struct.pack(f'<{len(w)}I', *w)))
     print(f'ok {i} {name} @ {off:#x} -> {pc:#x}'); pc += 4 * len(w)
-assert pc <= 0x8000 and len(SITES) <= MOST
+assert pc <= TEXT and len(SITES) <= MOST
 for off, o in CALLED.items():
     if bytes(data[off:off+len(o)//2]) != bytes.fromhex(o): sys.exit(f'STOP: unexpected function at {off:#x}. Nothing written.')
 out.append((TABLE, struct.pack('<4sIQ', b'KTS6', len(SITES), SLOT)))

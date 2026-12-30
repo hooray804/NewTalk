@@ -103,6 +103,7 @@ tools/sign.sh NewTalk.ipa my.mobileprovision
 | 파일 | 역할 |
 | --- | --- |
 | `src/` | 트윅 본체입니다. Objective-C로 작성되었으며 다른 라이브러리는 사용하지 않습니다 |
+| `src/Offsets.h` | 카카오톡 실행 파일과 내부 객체의 오프셋을 모두 모아 둔 파일입니다. 트윅과 `tools/patch.py`가 함께 사용합니다 |
 | `tools/patch.py` | 실행 파일에 켜고 끌 수 있는 자리를 만듭니다. 모든 자리의 원래 내용을 확인한 뒤에만 적용합니다 |
 | `tools/inject.py` | 앱이 실행될 때 트윅을 불러오도록 합니다 |
 | `tools/make_ipa.py` | 위의 두 작업을 실행하고 IPA로 묶습니다 |

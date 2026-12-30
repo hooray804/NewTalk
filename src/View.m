@@ -8,6 +8,7 @@
 // check, or one of the wallet's (Probe.m), say that something was found, to see what follows. No check is made to pass or hidden, neither the wallet's nor
 // the payment module's: they are asked, or only watched. Nothing here is sent: the app's own data check, which uploads a report, is not used; its database questions are asked again here instead.
 #import "Page.h"
+#import "Offsets.h"
 #import "Probe.h"
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <CFNetwork/CFNetwork.h>
@@ -28,7 +29,7 @@ static NSString *word(NSString *s) { NSDictionary *d = @{@"app store": @"App Sto
 static BOOL ask(Class k, NSString *s, BOOL *a) { SEL c = NSSelectorFromString(s); if (![k respondsToSelector:c]) return NO; *a = ((BOOL (*)(id, SEL))objc_msgSend)(k, c); return YES; }
 static id val(id o, NSString *s) { @try { return o ? [o valueForKey:s] : nil; } @catch (NSException *e) { return nil; } }   // a property that is not there any more
 static NSString *yesNo(id v, NSString *yes, NSString *no) { return [v isKindOfClass:NSNumber.class] ? ([v boolValue] ? yes : no) : @"응답 없음"; }
-// What the app's jailbreak check looks for, in its order (0x637d40). Any one of them is enough. The last one tries to write there; asked here without writing.
+// What the app's jailbreak check looks for, in its order (0x637d40). Any one of them is enough. The last one tries to write there; asked here without writing. (26.11.2)
 static NSString *const kPaths[] = {@"/Applications/Cydia.app", @"/Library/MobileSubstrate/MobileSubstrate.dylib", @"/bin/bash", @"/usr/sbin/sshd", @"/etc/apt", @"/pangueaxe", @"/System/Library/LaunchDaemons/io.pangu.axe.untether.plist", @"/private/var/stash", @"/private/var/lib/apt/"};
 static NSString *thermal(NSProcessInfoThermalState t) { return t == NSProcessInfoThermalStateNominal ? @"정상" : t == NSProcessInfoThermalStateFair ? @"약간 높음" : t == NSProcessInfoThermalStateSerious ? @"높음" : @"매우 높음"; }
 static BOOL tunnel(void) {   // an address on a tunnel that is up; link-local ones are always there
@@ -42,7 +43,7 @@ static BOOL gRunning; static int gDamaged; static NSArray *gData;   // main thre
 
 // The wallet, where the MY password lives. Before it goes on it asks three things, in this order (0x5e7a5ac, 0x5e7a6e0, 0x5e7a98c), through a class named as if it were about pictures:
 // is the phone jailbroken; is the app's file still encrypted by the App Store, or else do its pages match its signature (option 2, as the app asks: a file without encryption fails); and only when that fails, is this the receipt of an App Store app (then it stops).
-// The same methods are called here. One more, which shuts debuggers out, would change something and is left alone.
+// The same methods are called here. One more, which shuts debuggers out, would change something and is left alone. (26.11.2)
 typedef struct { BOOL done, there, files, links, writing, forking, safe, hash; long value; } Wallet;
 static Wallet gWallet; static NSString *gReceipt;   // main thread
 static BOOL tell(Class c, const char *s) { SEL q = sel_registerName(s); return [c respondsToSelector:q] && ((BOOL (*)(id, SEL))objc_msgSend)(c, q); }
@@ -139,7 +140,7 @@ static NSArray<KTSection *> *payGroups(void) {
     NSMutableArray *full = [NSMutableArray array]; for (NSArray *x in @[@[@"변조 검사 설정", gTamper ?: NSNull.null], @[@"탈옥 검사 목록", gRoot ?: NSNull.null], @[@"분석 도구 검사 목록", gTools ?: NSNull.null]]) if (x[1] != NSNull.null) { KTItem *i = KTRow(x[0], nil); id from = x[1]; i.open = ^{ return (UIViewController *)[KTPage title:x[0] build:^{ return handed(from); }]; }; [full addObject:i]; } if (full.count) [o addObject:KTGroup(@"전달받은 목록 전체", full, @"보안 모듈이 전달받은 원본 목록을 하나씩 이 기기와 비교합니다.")];
     [o addObject:KTGroup(@"카카오페이 서버 응답", v, @"거절 기록이 있다면 카카오페이 서버가 이 앱 또는 요청을 거부한 것입니다.")]; return o;
 }
-static NSString *jail(BOOL *y) { *y = NO; if (!KTSitesReady()) return @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않아 확인할 수 없습니다"; gOwn++; *y = ((int (*)(void))((uintptr_t)KTAppHeader() + 0x637d40))() & 1; int n = (int)(KTHits(KTSiteJail) + KTPasses(KTSiteJail)) - gOwn; return [NSString stringWithFormat:@"%@. %@", *y ? @"탈옥 기기로 인식" : @"탈옥 아님으로 인식", n > 0 ? [NSString stringWithFormat:@"앱이 직접 %d회 확인했습니다", n] : @"앱 실행 이후 직접 확인한 기록이 없습니다"]; }
+static NSString *jail(BOOL *y) { *y = NO; if (!KTSitesReady()) return @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않아 확인할 수 없습니다"; gOwn++; *y = ((int (*)(void))((uintptr_t)KTAppHeader() + OFF_JAIL_CHECK))() & 1; int n = (int)(KTHits(KTSiteJail) + KTPasses(KTSiteJail)) - gOwn; return [NSString stringWithFormat:@"%@. %@", *y ? @"탈옥 기기로 인식" : @"탈옥 아님으로 인식", n > 0 ? [NSString stringWithFormat:@"앱이 직접 %d회 확인했습니다", n] : @"앱 실행 이후 직접 확인한 기록이 없습니다"]; }
 static NSArray<KTSection *> *jailGroups(void) {
     BOOL y; NSString *v = jail(&y); NSMutableArray *a = [NSMutableArray array]; for (size_t i = 0; i < sizeof kPaths / sizeof *kPaths; i++) { BOOL is = [NSFileManager.defaultManager fileExistsAtPath:kPaths[i]]; [a addObject:line(kPaths[i], is ? @"있음" : @"없음", is ? KTWarn : KTGood)]; }
     BOOL w = !access("/private", W_OK); [a addObject:line(@"/private 경로 파일 쓰기", w ? @"가능" : @"불가", w ? KTWarn : KTGood)];

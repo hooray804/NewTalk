@@ -6,6 +6,7 @@
 // "삭제된 메시지 모아보기": the messages kept here although they were deleted for everyone, of all rooms on one screen; a tap opens the room at that message.
 // Only their numbers are stored by the tweak. The app itself finds them in its store and decodes them, as it does to show a room; nothing of it is kept or logged.
 #import "Page.h"
+#import "Offsets.h"
 #import "Collect.h"
 #import <CoreData/CoreData.h>
 #import <dlfcn.h>
@@ -22,10 +23,10 @@ KTGoneItem *KTFacts(void *m) {   // m: a TalkAppBase.ChatMessage
     BOOL (^none)(const char *) = ^BOOL(const char *n) { uint64_t *s = (uint64_t *)at(n); return s && (!s[1] || s[1] == 0xE000000000000000); };   // String?: nil or ""
     g.hollow = !g.text.length && ((g.type & 0x3FFF) == 1 || (none("message") && none("attachment"))); return g.room ? g : nil;
 }
-void KTEachMessage(NSString *where, BOOL open, void (^f)(void *)) {   // main thread. As at 0x5c18e8: ChatMessage.fetch(a filter on the kind of record)
-    uintptr_t h = (uintptr_t)KTAppHeader(); const void *cls = ((const void *(*)(long))(h + 0x4bc829c))(0), *rec = ((const void *(*)(long))(h + (open ? 0x4aef21c : 0x4ad8554)))(0), *table = *(const void **)(h + 0x81aaf90); if (!cls || !rec || !table) return;
+void KTEachMessage(NSString *where, BOOL open, void (^f)(void *)) {   // main thread. As at 0x5c18e8: ChatMessage.fetch(a filter on the kind of record) (26.11.2)
+    uintptr_t h = (uintptr_t)KTAppHeader(); const void *cls = ((const void *(*)(long))(h + OFF_MESSAGE_CLASS))(0), *rec = ((const void *(*)(long))(h + (open ? OFF_RECORD_OPEN : OFF_RECORD)))(0), *table = *(const void **)(h + OFF_RECORD_TABLE); if (!cls || !rec || !table) return;
     uint64_t s[2]; if (!KTSwiftString(where, s)) return;
-    _Alignas(16) uint8_t filter[1024] = {0}; ((FilterFn)(h + 0x4ae4868))(filter, s[0], s[1], rec, table, rec); uint64_t *a = ((FetchFn)(h + 0x800378))(filter, rec, cls); ((void (*)(void *))(h + 0x5c1c48))(filter); KTDropString(s);
+    _Alignas(16) uint8_t filter[1024] = {0}; ((FilterFn)(h + OFF_FILTER_MAKE))(filter, s[0], s[1], rec, table, rec); uint64_t *a = ((FetchFn)(h + OFF_MESSAGE_FETCH))(filter, rec, cls); ((void (*)(void *))(h + OFF_FILTER_DROP))(filter); KTDropString(s);
     if (!a) return; if (!((uintptr_t)a & 0xC000000000000001)) for (uint64_t i = 0; i < a[2]; i++) f((void *)a[4 + i]);
     ((void (*)(void *))dlsym(RTLD_DEFAULT, "swift_bridgeObjectRelease"))(a);
 }
@@ -44,7 +45,7 @@ static NSString *kind(int t) {
 // The rooms, from the app's main store: TalkDataManager.shared.viewContext.
 static NSManagedObjectContext *context(void) {
     static NSManagedObjectContext *x; if (x || !KTSitesReady()) return x; uintptr_t h = (uintptr_t)KTAppHeader(); typedef void *(*Get)(__attribute__((swift_context)) const void *) __attribute__((swiftcall));
-    const void *cls = ((const void *(*)(long))(h + 0x4ce7668))(0); void *one = cls ? ((Get)(h + 0x4ce35f0))(cls) : NULL, *c = one ? ((Get)(h + 0x4ce37d4))(one) : NULL; id o = c ? CFBridgingRelease(c) : nil; return x = [o isKindOfClass:NSManagedObjectContext.class] ? o : nil;
+    const void *cls = ((const void *(*)(long))(h + OFF_DATA_CLASS))(0); void *one = cls ? ((Get)(h + OFF_DATA))(cls) : NULL, *c = one ? ((Get)(h + OFF_DATA_CONTEXT))(one) : NULL; id o = c ? CFBridgingRelease(c) : nil; return x = [o isKindOfClass:NSManagedObjectContext.class] ? o : nil;
 }
 id KTChatWith(int64_t room) {   // main thread
     NSManagedObjectContext *x = context(); NSEntityDescription *e = x ? [NSEntityDescription entityForName:@"Chat" inManagedObjectContext:x] : nil; NSString *key = e.attributesByName[@"id"] ? @"id" : e.attributesByName[@"chatID"] ? @"chatID" : nil; if (!key) return nil;
@@ -60,8 +61,8 @@ int64_t KTCountOthers(int64_t room, int64_t after, int64_t upTo) {   // what the
 // AppNavigator.moveToChatRoom(chat:threadID:params:isFromPush:animated:targetMessageID:forceScrollToMessage:pushMessageID:), what the app calls for a search result.
 typedef void (*MoveFn)(void *chat, int64_t thread, uint8_t noThread, void *params, uint8_t push, uint8_t animated, int64_t target, uint8_t noTarget, uint8_t scroll, int64_t pushed, uint8_t noPushed, __attribute__((swift_context)) void *self) __attribute__((swiftcall));
 BOOL KTOpenAt(int64_t room, int64_t log) {   // main thread, nothing presented
-    if (!KTSitesReady()) return NO; uintptr_t h = (uintptr_t)KTAppHeader(); void **g = ((void **(*)(void))(h + 0x49c7c8))(), *nav = g ? *g : NULL; id c = KTChatWith(room); if (!nav || !c || object_getClass((__bridge id)nav) != objc_getClass("_TtC9KakaoTalk12AppNavigator")) return NO;
-    ((MoveFn)(h + 0x49d784))((__bridge void *)c, 0, 1, NULL, 0, 1, log, log <= 0, log > 0, 0, 1, nav); return YES;   // 0 = just the room
+    if (!KTSitesReady()) return NO; uintptr_t h = (uintptr_t)KTAppHeader(); void **g = ((void **(*)(void))(h + OFF_NAVIGATOR))(), *nav = g ? *g : NULL; id c = KTChatWith(room); if (!nav || !c || object_getClass((__bridge id)nav) != objc_getClass("_TtC9KakaoTalk12AppNavigator")) return NO;
+    ((MoveFn)(h + OFF_MOVE_TO_ROOM))((__bridge void *)c, 0, 1, NULL, 0, 1, log, log <= 0, log > 0, 0, 1, nav); return YES;   // 0 = just the room
 }
 NSString *KTNameOf(id chat, int64_t user) {
     if (KTIsMe(user) == 1) return @"나";
@@ -93,7 +94,7 @@ UIViewController *KTMakeCollect(void) {
 // other side deletes one, none of this runs: that is what is held back.)
 static void lost(void *m) { int64_t l = KTLogID(m); KTForgetEdit(l); if (KTIsGone(l)) KTForgetGone(@[@(l)]); }
 // Where the text changes because it was edited: both places also set the number of the edit. One takes what just arrived, the other the answer to a sync or to an own edit.
-static BOOL byEdit(void *back) { uintptr_t a = (uintptr_t)back - (uintptr_t)KTAppHeader(); return a == 0x82f620 || a == 0x80440c; }
+static BOOL byEdit(void *back) { uintptr_t a = (uintptr_t)back - (uintptr_t)KTAppHeader(); return a == OFF_EDIT_ARRIVED || a == OFF_EDIT_ANSWERED; }
 static id (*o_text)(id, SEL, NSString *); static id n_text(id s, SEL c, NSString *t) { if (byEdit(__builtin_return_address(0))) KTEdited((__bridge void *)s, t); id r = o_text(s, c, t); if (!t.length) lost((__bridge void *)s); return r; }
 static id (*o_type)(id, SEL, int); static id n_type(id s, SEL c, int t) { id r = o_type(s, c, t); if (t & 0x4000) lost((__bridge void *)s); return r; }
 static BOOL (*o_drop)(id, SEL); static BOOL n_drop(id s, SEL c) { int64_t l = KTLogID((__bridge void *)s); BOOL r = o_drop(s, c); KTForgetEdit(l); if (KTIsGone(l)) KTForgetGone(@[@(l)]); return r; }

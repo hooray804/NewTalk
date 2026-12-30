@@ -5,6 +5,7 @@
 
 // Which features are on. The code patched into the app (patch.py) reads one byte per site: 0 = feature on.
 #import "KT.h"
+#import "Offsets.h"
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry"};
@@ -46,8 +47,8 @@ void KTLoadSwitches(void) {
 NSDictionary *KTSwitchStates(void) { NSMutableDictionary *d = [NSMutableDictionary dictionary]; for (int i = 0; i < KTFeatureCount; i++) d[kKeys[i]] = @(!gOff[i]); return d; }
 void KTInstallSwitches(void) {
     const char *h = KTAppHeader(); uint32_t n = 0; uint64_t slot = 0;
-    if (h && !memcmp(h + 0x7000, "KTS6", 4)) { memcpy(&n, h + 0x7004, 4); memcpy(&slot, h + 0x7008, 8); }
-    if (n == KTSiteCount) { gSwitch = (uint8_t *)h + slot; gHits = (uint32_t *)(h + slot + 64); gPasses = (uint32_t *)(h + slot + 320); gCalls = (void **)(h + slot + 576); }
+    if (h && !memcmp(h + OFF_TABLE, "KTS6", 4)) { memcpy(&n, h + OFF_TABLE + 4, 4); memcpy(&slot, h + OFF_TABLE + 8, 8); }
+    if (n == KTSiteCount) { gSwitch = (uint8_t *)h + slot; gHits = (uint32_t *)(h + slot + OFF_SLOT_HITS); gPasses = (uint32_t *)(h + slot + OFF_SLOT_PASS); gCalls = (void **)(h + slot + OFF_SLOT_CALL); }
     push(); KTLog(@"SWITCHES sites=%u ready=%d off=%d%d%d%d%d", n, KTSitesReady(), gOff[0], gOff[1], gOff[2], gOff[3], gOff[4]);
 }
 int KTHook(const char *cls, const char *sel, IMP now, void **old) {
