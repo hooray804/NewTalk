@@ -51,5 +51,6 @@ KTSection *KTGroup(NSString *header, NSArray<KTItem *> *items, NSString *footer)
 @interface KTFrame : UINavigationController @property (nonatomic, copy) void (^closed)(void); @end   // what the settings are shown in: on leaving, says when the app should be started again (Restart.m)
 UIViewController *KTMakeIntro(BOOL again, void (^next)(UIViewController *v)); UIView *KTMakeTry(void (^did)(BOOL held));   // Intro.m: the opening screen, and the room to try the eye button in; held: a long press, else a tap
 KTItem *KTBackgroundItem(void);                             // the switch for staying connected, which asks for notifications
+KTItem *KTWeb(NSString *icon, UIColor *color, NSString *title, NSString *note, NSString *url);   // a row that opens a web page
 KTSection *KTGameScores(void);                              // Games.m
 KTItem *KTSignItem(void);                                   // what the signature limits, after KTSignReady

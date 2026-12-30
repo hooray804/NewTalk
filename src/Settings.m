@@ -106,9 +106,9 @@ static KTPage *checkPage(void) { return [KTPage title:@"진단" build:^{
     KTGroup(@"세부 점검 및 디버깅", KTProbeRows(), nil),
     KTGroup(@"문제 해결", @[also(log, @"로그"), also(KTLink(@"doc.text", UIColor.systemGrayColor, @"진단 기록 보기", @"저장된 기록을 확인하거나 파일로 내보냅니다", ^{ return logPage(); }), @"로그 내보내기")], @"메시지 내용과 대화 상대 정보는 기록되지 않습니다. 기능을 끄면 저장된 기록 파일도 함께 삭제됩니다.")]; }]; }
 // Where to ask, at the very bottom.
-static KTItem *web(NSString *icon, UIColor *color, NSString *t, NSString *n, NSString *url) { KTItem *i = KTRow(t, n); i.icon = icon; i.color = color; i.opens = YES; i.tap = ^(KTPage *p) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:url] options:@{} completionHandler:^(BOOL ok) { if (!ok) KTSay(@"페이지를 열 수 없습니다"); }]; }; return i; }
-static KTSection *helpGroup(void) { return KTGroup(@"문의", @[also(web(@"ladybug", UIColor.systemRedColor, @"버그 제보 및 문의", @"GitHub Issues에 등록해 주세요", @KT_HOME "issues"), @"깃허브 오류 신고 질문 건의"), also(web(@"star.fill", UIColor.systemYellowColor, @"GitHub에서 Star 누르기", @"도움이 되었다면 Star로 응원해 주세요", @KT_HOME), @"깃허브 별 스타 저장소")],
-    [NSString stringWithFormat:@"%s\n\nNewTalk %@", KT_HOME, KT_VERSION]); }
+KTItem *KTWeb(NSString *icon, UIColor *color, NSString *t, NSString *n, NSString *url) { KTItem *i = KTRow(t, n); i.icon = icon; i.color = color; i.opens = YES; i.tap = ^(KTPage *p) { [UIApplication.sharedApplication openURL:[NSURL URLWithString:url] options:@{} completionHandler:^(BOOL ok) { if (!ok) KTSay(@"페이지를 열 수 없습니다"); }]; }; return i; }
+static KTSection *helpGroup(void) { return KTGroup(@"문의", @[also(KTWeb(@"ladybug", UIColor.systemRedColor, @"버그 제보 및 문의", @"GitHub Issues 등록", @KT_HOME "issues"), @"깃허브 오류 신고 질문 건의"), also(KTWeb(@"star.fill", UIColor.systemYellowColor, @"GitHub에서 Star 누르기", @"도움이 되었다면 Star로 응원해 주세요", @KT_HOME), @"깃허브 별 스타 저장소")],
+    [NSString stringWithFormat:@"%s\n\n디시인사이드 리밴스드 갤러리를 포함한 GitHub 외 모든 사이트에서 NewTalk을 언급하거나 사용법을 질문하지 말아 주세요. 트윅 개발에 지장을 줄 수 있습니다.\n\nNewTalk %@", KT_HOME, KT_VERSION]); }
 static KTSection *guideGroup(void) {
     KTItem *i = KTLink(@"hand.wave", UIColor.systemBlueColor, @"온보딩 다시 보기", @"사용 시 주의 사항, 서명 점검, 권장 설정", nil); i.opens = YES; i.words = @"초기 안내 빠른 설정 추천"; i.tap = ^(KTPage *p) { __weak KTPage *w = p; KTSignReady(^{ if (w.viewIfLoaded.window) [w presentViewController:KTMakeWelcome(YES, ^{ [w again]; }) animated:YES completion:nil]; }); }; return KTGroup(@"도움말", @[i], nil);
 }

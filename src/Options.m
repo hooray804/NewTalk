@@ -104,7 +104,7 @@ static const struct { const char *key; __unsafe_unretained NSString *title, *abo
     {"chatBubbleOptionSave", @"말풍선 도구: 설정 저장", nil, 6, NO},
 };
 enum { kCount = sizeof kOptions / sizeof *kOptions, kDeaths = 3, kWithin = 86400, kRuns = 4, kShort = 5, kNear = 30 };   // 3 deaths within a day; 4 runs of less than 5 seconds, opened within 30 seconds
-static NSString *const kGroups[] = {@"채팅", @"이모티콘", @"웹 화면", @"숏폼", @"친구 및 화면 구성", @"Hearts", @"표시 및 기록"};
+static NSString *const kGroups[] = {@"채팅", @"이모티콘", @"웹 화면", @"숏폼", @"친구 및 화면 구성", @"Hearts", @"표시 및 기록"}; enum { kKinds = sizeof kGroups / sizeof *kGroups };
 // Shown, but not to be changed: the first ones for what they could do, the last because they are not switches or are read another way.
 static NSString *const kLocked[][2] = {
     {@"결제", @"Dev_IAPForcePayIDLookupAlert Dev_InAppPurchasePending Dev_SelectedBetaDevPathForMySubsAPI Dev_SelectedDevHostForMySubsApi Dev_SendAppleSandbox "
@@ -194,13 +194,13 @@ static BOOL redirect(void) {   // main thread, once: the app's one import slot f
     KTLog(@"OPTIONS redirected=%d", done); return done > 0;
 }
 
-// Kept: which ones are changed, when the app died with them, when it was opened (until it has run for a while), and which went back without the user being told yet.
-static NSArray *gDied, *gOpened, *gBack; static NSString *file(NSString *n) { return [KTFolder() stringByAppendingPathComponent:n]; }
+// Kept: which ones are changed, when the app died with them, when it was opened (until it has run for a while), which went back without the user being told yet, and which went back all at once, to have them again.
+static NSArray *gDied, *gOpened, *gBack, *gLast; static NSString *file(NSString *n) { return [KTFolder() stringByAppendingPathComponent:n]; }
 static NSArray *only(id a, Class k) { NSMutableArray *o = [NSMutableArray array]; if ([a isKindOfClass:NSArray.class]) for (id x in a) if ([x isKindOfClass:k]) [o addObject:x]; return o; }
 static NSArray<NSString *> *changed(void) { NSMutableArray *a = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if (gOther[i]) [a addObject:@(kOptions[i].key)]; return a; }
 static void save(void) {
-    if (!gUsed && !gBack.count) { unlink(file(@"options.plist").fileSystemRepresentation); return; }
-    NSData *d = [NSPropertyListSerialization dataWithPropertyList:@{@"on": changed(), @"died": gDied ?: @[], @"opened": gOpened ?: @[], @"back": gBack ?: @[]} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]; if (![d writeToFile:file(@"options.plist") options:NSDataWritingAtomic | NSDataWritingFileProtectionNone error:nil]) KTLog(@"OPTIONS not saved");
+    if (!gUsed && !gBack.count && !gLast.count) { unlink(file(@"options.plist").fileSystemRepresentation); return; }
+    NSData *d = [NSPropertyListSerialization dataWithPropertyList:@{@"on": changed(), @"died": gDied ?: @[], @"opened": gOpened ?: @[], @"back": gBack ?: @[], @"last": gLast ?: @[]} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]; if (![d writeToFile:file(@"options.plist") options:NSDataWritingAtomic | NSDataWritingFileProtectionNone error:nil]) { KTLog(@"OPTIONS not saved"); if (!gUsed) unlink(file(@"options.plist").fileSystemRepresentation); }   // the phone is full: what went back must not be on again at the next start
 }
 // While the app is in front with changed options a small file lies there, taken away whenever it is left in order. Found at the next start, the app died.
 // Not counted: the phone was restarted meanwhile. The time it was started tells, give or take what the clock was set by.
@@ -214,30 +214,55 @@ static BOOL died(void) {
 }
 static BOOL set(int i, BOOL other) { if (other && !redirect()) return NO; if (gOther[i] != other) { gOther[i] = other; gUsed += other ? 1 : -1; gReads[i] = 0; } return YES; }
 static void done(void) { gDied = gOpened = nil; save(); mark(gUsed > 0 && UIApplication.sharedApplication.applicationState == UIApplicationStateActive); KTLog(@"OPTIONS changed=%d", (int)gUsed); }   // another choice: counted anew
-static void putBack(void) { for (int i = 0; i < kCount; i++) set(i, NO); done(); }
+static void putBack(void) { if (gUsed) gLast = changed(); for (int i = 0; i < kCount; i++) set(i, NO); done(); }
 static NSString *title(NSString *key) { for (int i = 0; i < kCount; i++) if (!strcmp(kOptions[i].key, key.UTF8String)) return kOptions[i].title; return key; }
 
 static KTItem *item(int i) {
     NSMutableArray *n = [NSMutableArray array]; if (kOptions[i].about) [n addObject:kOptions[i].about]; [n addObject:@(kOptions[i].key)]; if (kOptions[i].was) [n addObject:@"기본값: 켜짐"];
     if (gOther[i]) [n addObject:gReads[i] ? [NSString stringWithFormat:@"변경됨 · 앱이 %d회 읽음", (int)gReads[i]] : @"변경됨 · 아직 앱이 읽지 않음"];
     KTItem *x = KTRow(kOptions[i].title, [n componentsJoinedByString:@"\n"]); x.isOn = ^{ return (BOOL)(gOther[i] != kOptions[i].was); };
-    x.flip = ^(BOOL on) { if (!set(i, on != kOptions[i].was)) { KTSay(@"현재 카카오톡 버전에서는 사용할 수 없습니다"); return; } done(); };
+    x.flip = ^(BOOL on) { if (!set(i, on != kOptions[i].was)) { KTSay(@"현재 카카오톡 버전에서는 사용할 수 없습니다"); return; } gLast = nil; done(); };
     x.warnsOff = kOptions[i].was; if (!gUsed) x.warning = @"정식 기능이 아닌 내부 개발용 옵션입니다. 화면이 깨지거나 앱이 비정상 종료될 수 있으며, 앱을 재시작해도 유지됩니다. 24시간 안에 3회 비정상 종료되면 모든 옵션이 원래 값으로 돌아갑니다."; return x;
 }
 static KTItem *opener(NSString *t, NSString *n, NSArray<KTSection *> *(^groups)(void)) { KTItem *i = KTRow(t, n); i.open = ^{ return (UIViewController *)[KTPage title:t build:groups]; }; return i; }
 static NSArray<KTItem *> *names(NSString *keys) { NSMutableArray *a = [NSMutableArray array]; for (NSString *k in [keys componentsSeparatedByString:@" "]) if (k.length) [a addObject:KTRow(k, nil)]; return a; }
 static NSArray<KTSection *> *locked(void) { NSMutableArray *a = [NSMutableArray array]; for (size_t i = 0; i < sizeof kLocked / sizeof *kLocked; i++) [a addObject:KTGroup(kLocked[i][0], names(kLocked[i][1]), nil)]; return a; }
-static NSArray<KTSection *> *groups(void) {
+static NSMutableIndexSet *gOnly;   // only the changed ones are shown: those that were when it was switched on, so that one that is put back stays in its place
+static BOOL shown(int i) { return !gOnly || gOther[i] || [gOnly containsIndex:i]; }
+static NSArray<KTItem *> *of(int g) { NSMutableArray *r = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if (kOptions[i].group == g && shown(i)) [r addObject:item(i)]; return r; }
+static NSString *list(void) {   // to paste into a report
+    NSMutableArray *a = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"NewTalk %@, KakaoTalk %@", KT_VERSION, [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]]];
+    for (int i = 0; i < kCount; i++) if (gOther[i]) [a addObject:[NSString stringWithFormat:@"%s = %@", kOptions[i].key, kOptions[i].was ? @"꺼짐" : @"켜짐"]]; return [a componentsJoinedByString:@"\n"];
+}
+static NSArray<NSNumber *> *lastOnes(void) { NSMutableArray *a = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if ([gLast containsObject:@(kOptions[i].key)]) [a addObject:@(i)]; return a; }
+static KTSection *choices(void) {   // what can be done with all changed ones
+    NSMutableArray *a = [NSMutableArray array]; NSArray<NSNumber *> *last = gUsed ? nil : lastOnes();
+    if (gUsed || gOnly) { KTItem *o = KTRow(@"변경한 옵션만 보기", gUsed ? [NSString stringWithFormat:@"%d개 변경됨", (int)gUsed] : @"변경한 옵션이 없습니다"); o.isOn = ^{ return (BOOL)(gOnly != nil); }; o.flip = ^(BOOL on) { gOnly = on ? [NSMutableIndexSet indexSet] : nil; if (on) for (int i = 0; i < kCount; i++) if (gOther[i]) [gOnly addIndex:i]; }; [a addObject:o]; }
+    if (gUsed) {
+        KTItem *copy = KTRow(@"변경한 옵션 목록 복사", @"버그 제보에 첨부할 수 있습니다"); copy.tap = ^(KTPage *p) { UIPasteboard.generalPasteboard.string = list(); KTSay(@"복사했습니다"); }; [a addObject:copy];
+        KTItem *off = KTRow([NSString stringWithFormat:@"변경한 옵션 %d개 모두 되돌리기", (int)gUsed], nil); off.danger = YES; off.tap = ^(KTPage *p) { [p ask:@"변경한 옵션을 모두 되돌리시겠습니까?" note:@"모든 옵션이 원래 값으로 돌아갑니다. 다른 옵션을 변경하기 전까지는 다시 적용할 수 있습니다." button:@"되돌리기" then:^{ putBack(); gOnly = nil; [p again]; }]; }; [a addObject:off];
+    }
+    if (last.count) {
+        KTItem *re = KTRow([NSString stringWithFormat:@"되돌린 옵션 %lu개 다시 적용", (unsigned long)last.count], nil); NSMutableArray *n = [NSMutableArray array]; for (NSNumber *i in last) { if (n.count == 8) { [n addObject:[NSString stringWithFormat:@"외 %lu개", (unsigned long)last.count - 8]]; break; } [n addObject:kOptions[i.intValue].title]; }
+        re.tap = ^(KTPage *p) { [p ask:@"되돌린 옵션을 다시 적용하시겠습니까?" note:[NSString stringWithFormat:@"%@\n\n비정상 종료로 되돌린 옵션이라면 같은 문제가 다시 발생할 수 있습니다.", [n componentsJoinedByString:@"\n"]] button:@"다시 적용" then:^{ for (NSNumber *i in last) if (!set(i.intValue, YES)) { KTSay(@"현재 카카오톡 버전에서는 사용할 수 없습니다"); return; } gLast = nil; done(); [p again]; }]; }; [a addObject:re];
+    }
+    return a.count ? KTGroup(nil, a, nil) : nil;
+}
+static NSArray<KTSection *> *groups(BOOL flat) {   // flat: for the search, which does not look into folded rows
     KTItem *care = KTRow(@"앱이 불안정해질 수 있습니다", @"정식 기능이 아닌 내부 개발용 옵션이며, 앱을 재시작해도 유지됩니다. 24시간 안에 3회 비정상 종료되면 모두 원래 값으로 돌아갑니다"); care.state = KTWarn; NSMutableArray *top = [NSMutableArray arrayWithObject:care], *a = [NSMutableArray array];
     KTItem *way = KTRow(@"화면이 멈추거나 보이지 않을 때", @"30초 안에 앱을 열고 5초 안에 완전히 종료하기를 4회 반복하면, 다음에 열 때 옵션을 되돌릴지 묻습니다"); [top addObject:way];
     if (gDied.count) { KTItem *x = KTRow(@"옵션 변경 후 비정상 종료", [NSString stringWithFormat:@"%lu회", (unsigned long)gDied.count]); x.state = KTWarn; [top addObject:x]; }
-    if (gUsed) { KTItem *off = KTRow([NSString stringWithFormat:@"변경한 옵션 %d개 모두 되돌리기", (int)gUsed], nil); off.tap = ^(KTPage *p) { putBack(); [p again]; }; [top addObject:off]; } [a addObject:KTGroup(nil, top, nil)];
-    for (int g = 0; g < (int)(sizeof kGroups / sizeof *kGroups); g++) { NSMutableArray *r = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if (kOptions[i].group == g) [r addObject:item(i)]; [a addObject:KTGroup(kGroups[g], r, nil)]; }
+    [a addObject:KTGroup(nil, top, nil)]; KTSection *all = choices(); if (all) [a addObject:all];
+    if (gOnly && !flat) { for (int g = 0; g < kKinds; g++) { NSArray *r = of(g); if (r.count) [a addObject:KTGroup(kGroups[g], r, nil)]; } return a; }
+    NSMutableArray *kinds = [NSMutableArray array]; for (int g = 0; g < kKinds; g++) {
+        int n = 0, on = 0; NSMutableArray *r = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if (kOptions[i].group == g) { n++; on += gOther[i]; if (flat) [r addObject:item(i)]; } if (flat) { [a addObject:KTGroup(kGroups[g], r, nil)]; continue; }
+        KTItem *k = KTRow(kGroups[g], on ? [NSString stringWithFormat:@"%d개 중 %d개 변경됨", n, on] : [NSString stringWithFormat:@"%d개", n]); k.inside = ^{ return of(g); }; [kinds addObject:k]; }
+    if (kinds.count) [a addObject:KTGroup(@"옵션", kinds, nil)];
     NSUInteger no = 0; for (size_t i = 0; i < sizeof kLocked / sizeof *kLocked; i++) no += names(kLocked[i][1]).count; NSArray *un = names(kUnread);
     [a addObject:KTGroup(@"표시만 하는 옵션", @[opener(@"변경할 수 없는 옵션", [NSString stringWithFormat:@"%lu개. 결제, 계정, 서버, 메시지 데이터에 영향을 주거나 켜고 끄는 형식이 아닙니다", (unsigned long)no], ^{ return locked(); }), opener(@"사용하지 않는 옵션", [NSString stringWithFormat:@"%lu개. 현재 버전에서 이 옵션을 읽는 코드를 찾지 못했습니다", (unsigned long)un.count], ^{ return @[KTGroup(nil, names(kUnread), nil)]; })],
         @"설명이 없는 옵션은 이름과 사용 위치로 용도를 추정했으므로 실제 동작과 다를 수 있습니다. 화면을 다시 열거나 앱을 재시작해야 적용되는 옵션이 있으며, 내부 조건에 따라 변화가 없을 수도 있습니다.")]; return a;
 }
-UIViewController *KTMakeOptions(void) { KTPage *p = [KTPage title:@"개발자 옵션" build:^{ return groups(); }]; p.within = ^{ return @[[KTPage title:@"개발자 옵션" build:^{ return groups(); }], [KTPage title:@"변경할 수 없는 옵션" build:^{ return locked(); }], [KTPage title:@"사용하지 않는 옵션" build:^{ return @[KTGroup(nil, names(kUnread), nil)]; }]]; }; p.seek = @"옵션 검색"; return p; }
+UIViewController *KTMakeOptions(void) { gOnly = nil; KTPage *p = [KTPage title:@"개발자 옵션" build:^{ return groups(NO); }]; p.within = ^{ return @[[KTPage title:@"개발자 옵션" build:^{ return groups(YES); }], [KTPage title:@"변경할 수 없는 옵션" build:^{ return locked(); }], [KTPage title:@"사용하지 않는 옵션" build:^{ return @[KTGroup(nil, names(kUnread), nil)]; }]]; }; p.seek = @"옵션 검색"; return p; }
 int KTOptionsChanged(void) { return gUsed; }
 void KTOptionsLeft(void) { mark(NO); }
 
@@ -260,9 +285,9 @@ static void opened(void) {   // the first time in front in this run
     NSArray *last = n >= kRuns ? [gOpened subarrayWithRange:NSMakeRange(n - kRuns + 1, kRuns - 1)] : gOpened ?: @[]; gOpened = [last arrayByAddingObject:@(NSDate.date.timeIntervalSince1970)]; save(); dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kShort * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ if (gOpened.count) { gOpened = nil; save(); } });
 }
 void KTInstallOptions(void) {
-    NSData *d = [NSData dataWithContentsOfFile:file(@"options.plist")]; id p = d ? [NSPropertyListSerialization propertyListWithData:d options:NSPropertyListImmutable format:NULL error:NULL] : nil; NSDictionary *k = [p isKindOfClass:NSDictionary.class] ? p : nil; NSArray *on = only(k[@"on"], NSString.class); gBack = only(k[@"back"], NSString.class);
+    NSData *d = [NSData dataWithContentsOfFile:file(@"options.plist")]; id p = d ? [NSPropertyListSerialization propertyListWithData:d options:NSPropertyListImmutable format:NULL error:NULL] : nil; NSDictionary *k = [p isKindOfClass:NSDictionary.class] ? p : nil; NSArray *on = only(k[@"on"], NSString.class); gBack = only(k[@"back"], NSString.class); gLast = only(k[@"last"], NSString.class);
     double now = NSDate.date.timeIntervalSince1970; gOpened = only(k[@"opened"], NSNumber.class); NSMutableArray *t = [NSMutableArray array]; for (NSNumber *x in only(k[@"died"], NSNumber.class)) if (fabs(now - x.doubleValue) < kWithin) [t addObject:x]; BOOL dead = died() && on.count; if (dead) [t addObject:@(now)]; gDied = t;
-    if (t.count >= kDeaths) { gBack = on; on = @[]; gDied = gOpened = nil; KTLog(@"OPTIONS put back %lu", (unsigned long)gBack.count); } for (NSString *x in on) for (int i = 0; i < kCount; i++) if (!strcmp(kOptions[i].key, x.UTF8String)) set(i, YES);
+    if (t.count >= kDeaths) { gBack = gLast = on; on = @[]; gDied = gOpened = nil; KTLog(@"OPTIONS put back %lu", (unsigned long)gBack.count); } for (NSString *x in on) for (int i = 0; i < kCount; i++) if (!strcmp(kOptions[i].key, x.UTF8String)) set(i, YES);
     if (dead) save(); if (gUsed && !getenv("ActivePrewarm")) mark(YES);   // iOS may load the app ahead of time and drop it again
     NSNotificationCenter *c = NSNotificationCenter.defaultCenter; NSOperationQueue *q = NSOperationQueue.mainQueue;
     [c addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:q usingBlock:^(NSNotification *x) {   // started in the background iOS ends it when it likes, so nothing may lie there then. Asked for time, so that it is not put to sleep before that is known

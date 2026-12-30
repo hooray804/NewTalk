@@ -3,7 +3,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
 
-// The first start: when the main screen is there, after signing in, an opening screen (Intro.m) and six pages. What to know and how the app is signed, then the
+// The first start: when the main screen is there, after signing in, an opening screen (Intro.m) and seven pages. What to know, then how the app is signed, then the
 // settings most people look for, one subject a page, with the details folded in, and a room to try the eye button in. Nothing is switched on without a tap. Shown once; closed before the end, it comes again at the next
 // start. Whoever has used the settings before does not get it. The alert about the signature (Sign.m) waits until this is through.
 #import "Page.h"
@@ -14,16 +14,23 @@ static BOOL used(void) { if (KTEncrypting()) return YES; NSDictionary *d = KTAll
 BOOL KTWelcomed(void) {   // main thread
     static BOOL yes; if (yes || (yes = there(@"welcomed"))) return YES; if (there(@"welcoming") || !used()) return NO; leave(@"welcomed"); return yes = YES;
 }
-enum { kPages = 6 };
-@interface KTStep : KTPage @property (nonatomic) int number; @property (nonatomic) UIView *top; @property (nonatomic) int tried; @property (nonatomic, copy) NSString *word, *skip; @property (nonatomic, copy) void (^next)(UIViewController *v), (^end)(UIViewController *v); @end   // a page with one button that stays at the bottom
-@implementation KTStep { UIView *_foot; CGFloat _wide; UIContentSizeCategory _fit; }   // _wide, _fit: what the top was measured for
+enum { kPages = 7 };
+@interface KTStep : KTPage @property (nonatomic) int number; @property (nonatomic) UIView *top; @property (nonatomic) int tried; @property (nonatomic) BOOL sure, trial; @property (nonatomic, copy) NSString *word, *skip; @property (nonatomic, copy) void (^next)(UIViewController *v), (^end)(UIViewController *v); @end   // a page with one button that stays at the bottom
+@implementation KTStep { UIView *_foot; UIButton *_go; CGFloat _wide; UIContentSizeCategory _fit; }   // _wide, _fit: what the top was measured for
 - (void)viewDidLoad {
-    [super viewDidLoad]; __weak KTStep *w = self; self.navigationItem.rightBarButtonItem = self.number == kPages - 1 ? nil : [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:self.skip image:nil identifier:nil handler:^(UIAction *a) { KTStep *s = w; if (s) s.end(s); }]];
+    [super viewDidLoad]; __weak KTStep *w = self; self.navigationItem.rightBarButtonItem = self.number == kPages - 1 ? nil : [[UIBarButtonItem alloc] initWithPrimaryAction:[UIAction actionWithTitle:self.skip image:nil identifier:nil handler:^(UIAction *a) { [w leave]; }]];
     UIButtonConfiguration *k = UIButtonConfiguration.filledButtonConfiguration; k.title = self.word; k.buttonSize = UIButtonConfigurationSizeLarge; k.cornerStyle = UIButtonConfigurationCornerStyleLarge; UIPageControl *d = [UIPageControl new]; d.numberOfPages = kPages; d.currentPage = self.number; d.userInteractionEnabled = NO; d.pageIndicatorTintColor = UIColor.tertiaryLabelColor; d.currentPageIndicatorTintColor = UIColor.labelColor;
-    UIButton *b = [UIButton buttonWithConfiguration:k primaryAction:[UIAction actionWithHandler:^(UIAction *a) { KTStep *s = w; if (s) s.next(s); }]]; _foot = [UIView new]; _foot.backgroundColor = self.tableView.backgroundColor; [_foot addSubview:d]; [_foot addSubview:b]; [self.tableView addSubview:_foot];
+    UIButton *b = [UIButton buttonWithConfiguration:k primaryAction:[UIAction actionWithHandler:^(UIAction *a) { KTStep *s = w; if (s) s.next(s); }]]; _go = b; [self ready]; _foot = [UIView new]; _foot.backgroundColor = self.tableView.backgroundColor; [_foot addSubview:d]; [_foot addSubview:b]; [self.tableView addSubview:_foot];
     _foot.translatesAutoresizingMaskIntoConstraints = b.translatesAutoresizingMaskIntoConstraints = d.translatesAutoresizingMaskIntoConstraints = NO; UILayoutGuide *f = self.tableView.frameLayoutGuide, *g = self.tableView.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[[_foot.leadingAnchor constraintEqualToAnchor:f.leadingAnchor], [_foot.trailingAnchor constraintEqualToAnchor:f.trailingAnchor], [_foot.bottomAnchor constraintEqualToAnchor:f.bottomAnchor], [d.topAnchor constraintEqualToAnchor:_foot.topAnchor constant:4], [d.centerXAnchor constraintEqualToAnchor:_foot.centerXAnchor],
         [b.topAnchor constraintEqualToAnchor:d.bottomAnchor constant:4], [b.leadingAnchor constraintEqualToAnchor:_foot.leadingAnchor constant:20], [b.trailingAnchor constraintEqualToAnchor:_foot.trailingAnchor constant:-20], [b.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-10]]];
+}
+- (BOOL)waits { return self.trial && self.sure && self.tried != 3; }
+- (void)ready { _go.enabled = !self.waits; }
+- (void)leave {
+    if (!self.sure) { self.end(self); return; } if (self.presentedViewController) return; __weak KTStep *w = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"온보딩을 건너뛰시겠습니까?" message:@"남은 안내와 권장 설정을 보지 않고 종료합니다. 이미 변경한 설정은 유지됩니다.\n\n나중에 채팅 목록 상단의 설정 버튼이나 카카오톡 설정 화면의 '트윅'을 누른 후 '온보딩 다시 보기'에서 다시 볼 수 있습니다." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"계속 보기" style:UIAlertActionStyleCancel handler:nil]]; [a addAction:[UIAlertAction actionWithTitle:@"건너뛰기" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { KTStep *s = w; if (s) s.end(s); }]]; [self presentViewController:a animated:YES completion:nil];
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews]; NSArray<UIView *> *all = self.tableView.subviews; NSUInteger at = [all indexOfObjectIdenticalTo:_foot];   // only when a row has come over it: this is asked at every step of scrolling
@@ -57,7 +64,12 @@ static KTItem *background(NSString *n) { KTItem *i = KTBackgroundItem(); i.isOn 
 static NSArray<KTSection *> *know(void) {
     NSMutableArray *a = [NSMutableArray array]; if (!KTSitesReady()) { KTItem *i = KTRow(@"일부 기능을 사용할 수 없습니다", @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않았습니다"); i.state = KTWarn; [a addObject:KTGroup(nil, @[i], nil)]; }
     KTItem *own = KTRow(@"비공식 트윅입니다", @"카카오와 무관한 개인 프로젝트입니다."), *risk = KTRow(@"카카오톡 이용이 제한될 수 있습니다", @"수정된 앱의 사용에 따른 책임은 사용자에게 있습니다."); own.whole = risk.whole = YES; own.state = risk.state = KTWarn; [a addObject:KTGroup(@"사용 시 주의", @[own, risk], nil)];
-    [a addObject:KTPushWorks() ? KTGroup(@"서명 점검", @[KTSignItem()], nil) : KTGroup(@"서명 점검", @[KTSignItem(), background(@"이 서명으로는 푸시 알림을 받을 수 없으므로 켜는 것을 권장합니다")], @"배터리 소모가 늘어나며, 앱을 강제 종료하면 동작이 중단됩니다.")];
+    KTItem *quiet = KTRow(@"외부 커뮤니티에서 언급을 자제해 주세요", @"인터넷 커뮤니티, 소셜 미디어, 오픈채팅 등에서 NewTalk을 홍보하거나 사용법을 질문하지 말아 주세요."); quiet.whole = YES; quiet.icon = @"megaphone"; quiet.color = UIColor.systemOrangeColor;
+    [a addObject:KTGroup(@"이용 안내", @[quiet, KTWeb(@"questionmark.bubble", UIColor.systemBlueColor, @"질문과 버그 제보는 GitHub에서", @"GitHub Issues에 등록해 주세요", @KT_HOME "issues")], nil)]; return a;
+}
+static NSArray<KTSection *> *signing(void) {
+    NSMutableArray *a = [NSMutableArray array];
+    [a addObject:KTPushWorks() ? KTGroup(nil, @[KTSignItem()], nil) : KTGroup(nil, @[KTSignItem(), background(@"이 서명으로는 푸시 알림을 받을 수 없으므로 켜는 것을 권장합니다")], @"배터리 소모가 늘어나며, 앱을 강제 종료하면 동작이 중단됩니다.")];
     KTItem *back = KTRow(@"백업에서 복원", @"이전에 만든 트윅 백업 파일로 설정과 기록을 가져옵니다"); back.tap = ^(KTPage *p) { __weak KTPage *w = p; KTOpenBackup(p, ^{ [w again]; }); }; [a addObject:KTGroup(@"다시 설치하셨나요?", @[back], @"설정과 기록은 이 기기에만 저장되며, 트윅이 따로 연결하는 서버는 없습니다.")]; return a;
 }
 static NSArray<KTSection *> *reading(void) {
@@ -88,17 +100,18 @@ static NSArray<KTSection *> *running(void) {
             @"모든 설정은 나중에 채팅 목록 상단의 설정 버튼이나 카카오톡 설정 화면의 '트윅'에서 변경할 수 있습니다.")];
 }
 static KTItem *task(NSString *icon, NSString *t, NSString *n, BOOL done) { KTItem *i = KTRow(t, n); i.icon = done ? @"checkmark" : icon; i.color = done ? UIColor.systemGreenColor : UIColor.systemBlueColor; return i; }
-static KTStep *eye(NSString *title) {   // the eye button in a room that is only drawn. What was tried gets a tick; going on works without it
+static int gTried;   // 1 = tapped, 2 = held: stays when the page is left and opened again
+static KTStep *eye(NSString *title, BOOL again) {   // the eye button in a room that is only drawn. What was tried gets a tick; the first time, going on takes both
     __block __weak KTStep *w; BOOL off = !KTOn(KTReadButton);
     KTStep *s = (KTStep *)[KTStep title:title build:^{
         KTItem *only = KTRow(@"원하는 채팅방에서만 읽음 숨기기", @"읽음 숨기기를 꺼도, 해당 채팅방에서 읽음 버튼을 길게 눌러 '항상 숨기기'를 선택하면 그 채팅방에서만 읽음을 숨깁니다"); only.icon = @"eye.slash"; only.color = UIColor.systemGrayColor;
-        int d = w.tried; NSArray *a = @[KTGroup(nil, @[task(@"hand.tap", @"탭하기", @"상대방에게 읽음을 보냅니다", d & 1), task(@"hand.point.up.left", @"길게 누르기", @"채팅방별 설정을 엽니다", d & 2)], nil), KTGroup(nil, @[only], nil)];
+        int d = w.tried; NSArray *a = @[KTGroup(nil, @[task(@"hand.tap", @"탭하기", @"상대방에게 읽음을 보냅니다", d & 1), task(@"hand.point.up.left", @"길게 누르기", @"채팅방별 설정을 엽니다", d & 2)], w.waits ? @"위 화면의 읽음 버튼으로 두 가지를 모두 해 보면 다음으로 넘어갈 수 있습니다." : nil), KTGroup(nil, @[only], nil)];
         return off ? [a arrayByAddingObject:KTGroup(nil, @[one(KTReadButton, @"채팅방 읽음 버튼 표시", nil)], nil)] : a; }];
-    w = s; s.top = KTMakeTry(^(BOOL held) { KTStep *x = w; if (!x) return; int was = x.tried; x.tried |= held ? 2 : 1; if (x.tried != was) [x again]; }); return s;
+    w = s; s.trial = YES; s.tried = again ? 0 : gTried; s.top = KTMakeTry(^(BOOL held) { KTStep *x = w; if (!x) return; int was = x.tried; x.tried |= held ? 2 : 1; if (x.tried != was) { if (!again) gTried = x.tried; [x ready]; [x again]; } }); return s;
 }
 static KTStep *step(int n, BOOL again, void (^end)(UIViewController *)) {
-    static NSString *const t[kPages] = {@"시작하기 전에", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, reading, NULL, messages, screens, running};
-    KTStep *s = f[n] ? (KTStep *)[KTStep title:t[n] build:^{ return f[n](); }] : eye(t[n]); s.number = n; s.end = end; s.skip = again ? @"닫기" : @"건너뛰기"; s.word = n == kPages - 1 ? again ? @"완료" : @"시작하기" : n ? @"다음" : @"확인"; s.next = n == kPages - 1 ? end : ^(UIViewController *v) { if (v.navigationController.topViewController == v) [v.navigationController pushViewController:step(n + 1, again, end) animated:YES]; }; return s;   // once, however often it is tapped
+    static NSString *const t[kPages] = {@"시작하기 전에", @"서명 점검", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, signing, reading, NULL, messages, screens, running};
+    KTStep *s = f[n] ? (KTStep *)[KTStep title:t[n] build:^{ return f[n](); }] : eye(t[n], again); s.number = n; s.end = end; s.sure = !again; s.skip = again ? @"닫기" : @"건너뛰기"; s.word = n == kPages - 1 ? again ? @"완료" : @"시작하기" : n ? @"다음" : @"확인"; s.next = n == kPages - 1 ? end : ^(UIViewController *v) { if (v.navigationController.topViewController == v) [v.navigationController pushViewController:step(n + 1, again, end) animated:YES]; }; return s;   // once, however often it is tapped
 }
 // Nothing is typed here. The screen below may still ask for the keyboard, right after signing in for one, and it would come up over this.
 @interface KTGuide : KTFrame @end
