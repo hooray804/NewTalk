@@ -30,6 +30,7 @@
 #define OFF_ACCOUNT             0x7184c4    // the one object with the state of the account
 #define OFF_NAVIGATOR           0x49c7c8    // AppNavigator: its one object
 #define OFF_MOVE_TO_ROOM        0x49d784    // AppNavigator.moveToChatRoom(...)
+#define OFF_SHOW_PROFILE        0xdc9938    // ChattingTableViewController: opens the profile of a user
 #define OFF_DATA_CLASS          0x4ce7668   // TalkDataManager: its class
 #define OFF_DATA                0x4ce35f0   // TalkDataManager.shared
 #define OFF_DATA_CONTEXT        0x4ce37d4   // TalkDataManager.viewContext

@@ -8,7 +8,7 @@
 #import "Offsets.h"
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry"};
+static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile"};
 // Sites that follow a switch; the others only report. Room enter (both sites) always passes, see push().
 static const struct { int site; KTFeature f; } kFollow[] = {{KTSiteDeleted, KTKeepDeleted}, {KTSiteTyping, KTTyping}, {KTSiteMention, KTMention}, {KTSiteProfileSave, KTProfileSave}, {KTSitePostImage, KTProfileSave}, {KTSitePostVideo, KTProfileSave}, {KTSiteSaveImage, KTProfileSave}, {KTSiteSaveVideo, KTProfileSave},
     {KTSiteShorts, KTHideShorts}, {KTSiteCommunity, KTHidePosts}, {KTSiteRecommend, KTHidePosts}, {KTSitePosts, KTHidePosts},

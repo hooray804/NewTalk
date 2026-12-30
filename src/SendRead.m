@@ -145,6 +145,22 @@ static void n_i1(id s, SEL c, id i) { o_i1(s, c, i); putBack(s); }
 static void n_i2(id s, SEL c, id i, BOOL a) { o_i2(s, c, i, a); putBack(s); }
 static void n_i3(id s, SEL c, id i) { o_i3(s, c, i); putBack(s); }
 static void n_i4(id s, SEL c, id i, BOOL a) { o_i4(s, c, i, a); putBack(s); }
+// Coming back from a room's menu, the app places the title while the buttons are still moving in, and not again once they stand still. In open chats, which
+// make their title anew then, it stayed in the middle, across the buttons. So as long as the buttons move, have the title placed again.
+@interface KTTitlePlacer : NSObject @end
+@implementation KTTitlePlacer { __weak UIViewController *_room; __weak UIView *_title; CADisplayLink *_link; CGRect _was; CFTimeInterval _till; }
+- (void)follow:(UIViewController *)v {
+    _room = v; _title = nil; _till = CACurrentMediaTime() + 1.5; if (_link) return;
+    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(step)]; [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
+- (void)step {
+    UIViewController *v = _room; UIBarButtonItem *b = v ? objc_getAssociatedObject(v, kItem) : nil; UIView *t = v.navigationItem.titleView, *c = b.customView;
+    if (!b || CACurrentMediaTime() > _till) { [_link invalidate]; _link = nil; return; }
+    CGRect r = c.window && t.window ? [c convertRect:c.bounds toView:nil] : CGRectNull; if (CGRectIsNull(r) || (t == _title && CGRectEqualToRect(r, _was))) return;
+    _was = r; _title = t; [t setNeedsLayout];
+}
+@end
+static void placeTitle(UIViewController *v) { static KTTitlePlacer *p; if (!p) p = [KTTitlePlacer new]; if (objc_getAssociatedObject(v, kItem)) [p follow:v]; }
 // "공감·메시지 전송 시 읽음 보내기": a reaction or a message shows the other side that the room was seen anyway, so report it as read too. Only the room on screen.
 static __weak UIViewController *gRoom;
 UIViewController *KTOpenRoom(void) { return gRoom; }
@@ -196,8 +212,8 @@ static int64_t (*const kGoing[])(const uint8_t *) = {onWrite, onForward, onMedia
 static BOOL carries(const char *s) { static const char *const k[] = {"WRITE", "WRITEMEDIA", "FORWARD", "SWRITE", "POST"}; for (int i = 0; i < 5; i++) if (!strcmp(s, k[i])) return YES; return NO; }
 static void (*o_will)(id, SEL, BOOL), (*o_did)(id, SEL, BOOL), (*o_gone)(id, SEL, BOOL), (*o_normal)(id, SEL);
 static void n_gone(id self, SEL c, BOOL a) { stopSending(); KTPickOver(self); o_gone(self, c, a); }   // before the app reports leaving, which syncs
-static void n_will(id self, SEL c, BOOL a) { forbid(KTRoomOf(self)); o_will(self, c, a); refresh(self); }
-static void n_did(id self, SEL c, BOOL a) { o_did(self, c, a); gRoom = self; NSManagedObject *o = KTRoomOf(self); if (o) { gContext = o.managedObjectContext; gEntity = o.entity; } KTSettle(o); KTRoomShown(self); refresh(self); KTCheckMembers(self); KTLog(@"SENDREAD button items=%lu nav=%d", (unsigned long)((UIViewController *)self).navigationItem.rightBarButtonItems.count, ((UIViewController *)self).navigationController.navigationBarHidden); }
+static void n_will(id self, SEL c, BOOL a) { forbid(KTRoomOf(self)); o_will(self, c, a); refresh(self); placeTitle(self); }
+static void n_did(id self, SEL c, BOOL a) { o_did(self, c, a); gRoom = self; NSManagedObject *o = KTRoomOf(self); if (o) { gContext = o.managedObjectContext; gEntity = o.entity; } KTSettle(o); KTRoomShown(self); refresh(self); placeTitle(self); KTCheckMembers(self); KTLog(@"SENDREAD button items=%lu nav=%d", (unsigned long)((UIViewController *)self).navigationItem.rightBarButtonItems.count, ((UIViewController *)self).navigationController.navigationBarHidden); }
 static void n_normal(id self, SEL c) { o_normal(self, c); refresh(self); }
 // The command name of every request the app sends: counted, and asked whether it may go (see Gate.m). LocoPacket.header.method is a Swift String at +0x20. (26.11.2)
 volatile double KTSyncSent;

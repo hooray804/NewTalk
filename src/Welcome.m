@@ -56,7 +56,7 @@ static KTItem *background(NSString *n) { KTItem *i = KTBackgroundItem(); i.isOn 
 
 static NSArray<KTSection *> *know(void) {
     NSMutableArray *a = [NSMutableArray array]; if (!KTSitesReady()) { KTItem *i = KTRow(@"일부 기능을 사용할 수 없습니다", @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않았습니다"); i.state = KTWarn; [a addObject:KTGroup(nil, @[i], nil)]; }
-    KTItem *own = KTRow(@"비공식 트윅입니다", @"카카오 및 카카오톡과 무관한 개인 프로젝트입니다."), *risk = KTRow(@"카카오톡 이용이 제한될 수 있습니다", @"수정된 앱을 사용하면 카카오톡 이용이 제한될 수 있으며, 그 책임은 사용자에게 있습니다."); own.whole = risk.whole = YES; own.state = risk.state = KTWarn; [a addObject:KTGroup(@"사용 시 주의", @[own, risk], nil)];
+    KTItem *own = KTRow(@"비공식 트윅입니다", @"카카오와 무관한 개인 프로젝트입니다."), *risk = KTRow(@"카카오톡 이용이 제한될 수 있습니다", @"수정된 앱의 사용에 따른 책임은 사용자에게 있습니다."); own.whole = risk.whole = YES; own.state = risk.state = KTWarn; [a addObject:KTGroup(@"사용 시 주의", @[own, risk], nil)];
     [a addObject:KTPushWorks() ? KTGroup(@"서명 점검", @[KTSignItem()], nil) : KTGroup(@"서명 점검", @[KTSignItem(), background(@"이 서명으로는 푸시 알림을 받을 수 없으므로 켜는 것을 권장합니다")], @"배터리 소모가 늘어나며, 앱을 강제 종료하면 동작이 중단됩니다.")];
     KTItem *back = KTRow(@"백업에서 복원", @"이전에 만든 트윅 백업 파일로 설정과 기록을 가져옵니다"); back.tap = ^(KTPage *p) { __weak KTPage *w = p; KTOpenBackup(p, ^{ [w again]; }); }; [a addObject:KTGroup(@"다시 설치하셨나요?", @[back], @"설정과 기록은 이 기기에만 저장되며, 트윅이 따로 연결하는 서버는 없습니다.")]; return a;
 }
@@ -67,10 +67,11 @@ static NSArray<KTSection *> *reading(void) {
         KTGroup(@"입력", @[one(KTTyping, @"입력 중 숨기기", @"메시지를 입력 중이라는 상태를 상대방에게 알리지 않습니다")], nil)];
 }
 static NSArray<KTSection *> *messages(void) {
-    return @[advised(@"삭제·수정된 메시지와 읽은 사람을 확인하고, 안 읽음 수를 모두 표시합니다", @[@(KTKeepDeleted), @(KTMark), @(KTBlockGone), @(KTShowEdits), @(KTReaders), @(KTFullCount)]),
+    return @[advised(@"삭제·수정된 메시지와 읽은 사람을 확인하고, 안 읽음 수를 모두 표시하며, 오픈채팅 입장·퇴장 안내에서 프로필을 엽니다", @[@(KTKeepDeleted), @(KTMark), @(KTBlockGone), @(KTShowEdits), @(KTReaders), @(KTFullCount), @(KTJoined)]),
         KTGroup(@"삭제 및 수정", @[with(one(KTKeepDeleted, @"삭제된 메시지 유지", @"상대방이 모두에게서 삭제해도 화면에 남습니다"), @[@(KTMark)]), folded(@"삭제된 메시지 세부 설정", ^{ return @[one(KTMark, @"'삭제됨' 표시", @"유지된 삭제 메시지 옆에 '삭제됨'을 표시합니다"), one(KTBlockGone, @"공감·답장·댓글 차단", @"삭제된 메시지에 실수로 공감, 답장, 댓글을 남기지 못하도록 차단합니다")]; }),
             one(KTShowEdits, @"수정 전 내용 보기", @"메시지 옆 '수정 전'을 눌러 이전 내용을 확인합니다")], nil),
         KTGroup(@"읽은 사람", @[one(KTReaders, @"읽은 사람 확인", @"메시지 옆 시간 또는 안 읽음 숫자를 눌러 확인합니다"), one(KTFullCount, @"안 읽음 수 전체 표시", @"99+, 300+ 대신 실제 숫자를 표시합니다"), one(KTReadTimes, @"읽은 시각 기록", @"상대방이 메시지를 읽은 시각을 저장합니다")], nil),
+        KTGroup(@"오픈채팅", @[one(KTJoined, @"입장·퇴장 안내에서 프로필 열기", @"안내 문구를 누르면 해당 사용자의 프로필이 열립니다")], nil),
         KTGroup(@"전송", @[one(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다"), one(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다")], nil)];
 }
 static NSArray<KTSection *> *screens(void) {

@@ -117,7 +117,7 @@ static void onRow(void *msg) {   // logID is 0 unless this is a ChatMessage with
 }
 static UITableViewCell *(*o_cell)(id, SEL, UITableView *, NSIndexPath *);
 static UITableViewCell *n_cell(id self, SEL s, UITableView *t, NSIndexPath *p) {
-    gRowLog = 0; gRowAuthor = 0; gRowEdits = nil; UITableViewCell *c = o_cell(self, s, t, p); int64_t l = gRowLog; NSArray *e = gRowEdits; int64_t au = gRowAuthor; KTSetReaders(c, l, au); gRowLog = 0; gRowAuthor = 0; gRowEdits = nil;
+    gRowLog = 0; gRowAuthor = 0; gRowEdits = nil; UITableViewCell *c = o_cell(self, s, t, p); int64_t l = gRowLog; NSArray *e = gRowEdits; int64_t au = gRowAuthor; KTSetReaders(c, l, au); KTSetJoined(c, l); gRowLog = 0; gRowAuthor = 0; gRowEdits = nil;
     if (c) { objc_setAssociatedObject(c, kLog, l > 0 ? @(l) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); objc_setAssociatedObject(c, kAuthor, @(au), OBJC_ASSOCIATION_RETAIN_NONATOMIC); objc_setAssociatedObject(c, kEdits, e, OBJC_ASSOCIATION_RETAIN_NONATOMIC); [gCells addObject:c]; }
     return c;
 }

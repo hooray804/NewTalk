@@ -87,7 +87,7 @@ static NSArray<KTSection *> *judge(NSDictionary *f, NSDate *now, NSMutableArray<
 
     // Permissions whose lack is felt
     BOOL push = e[@"aps-environment"] != nil; [need addObject:line(@"푸시 알림", push ? same ? @"있음" : @"있음. 단, 카카오 서버는 원본 식별자의 앱으로만 알림을 전송합니다" : no(@"aps-environment", @"없음. 앱이 종료된 상태에서는 메시지 및 통화 알림을 받을 수 없으며, '백그라운드 연결 유지' 기능이 일부를 대신합니다"), push && same ? KTGood : KTWarn)];
-    if (!push || !same) tell(@"push", KTOn(KTBackground) ? @"앱을 완전히 종료하면 새 메시지 알림을 받을 수 없습니다." : @"앱을 백그라운드로 전환하면 새 메시지 알림을 받을 수 없습니다. '앱 동작'의 '백그라운드 연결 유지'를 켜면 앱을 종료하기 전까지 알림을 받을 수 있습니다.");
+    if (!push || !same) tell(@"push", KTOn(KTBackground) ? @"앱을 완전히 종료하면 새 메시지 알림을 받을 수 없습니다." : @"앱을 백그라운드로 전환하면 새 메시지 알림을 받을 수 없습니다. '백그라운드 연결 유지'를 켜면 앱을 종료하기 전까지 알림을 받을 수 있습니다.");
     // The app asks for its group by its identifier in some places, by APP_GROUPS_IDENTIFIER in others
     NSString *byID = [@"group." stringByAppendingString:bundle], *byKey = [info[@"APP_GROUPS_IDENTIFIER"] isKindOfClass:NSString.class] ? info[@"APP_GROUPS_IDENTIFIER"] : byID; NSArray *given = list(e[@"com.apple.security.application-groups"]); BOOL one = [given containsObject:byID], two = [given containsObject:byKey];
     [need addObject:line(@"앱 그룹", one && two ? @"있음" : one || two ? [NSString stringWithFormat:@"%@만 있고 %@이(가) 없습니다. 데이터가 두 곳에 나뉘어 저장되어 공유 메뉴에서 로그인 상태를 확인하지 못할 수 있습니다", one ? byID : byKey, one ? byKey : byID] :

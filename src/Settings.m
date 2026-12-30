@@ -66,7 +66,8 @@ static KTPage *messagePage(void) { return [KTPage title:@"메시지" build:^{
     KTItem *list = KTLink(@"tray.full", UIColor.systemRedColor, @"삭제된 메시지 모아보기", @"모든 채팅방에서 유지된 삭제 메시지를 한곳에서 확인합니다", ^{ return KTMakeCollect(); });
     return @[KTGroup(nil, @[list], nil), KTGroup(@"삭제된 메시지", @[also(sw(KTKeepDeleted, @"삭제된 메시지 유지", @"상대방이 모두에게서 삭제해도 화면에 남습니다. 내 기기에서 직접 삭제하면 함께 지워집니다", nil), @"지운 메시지 복구"), also(sw(KTMark, @"'삭제됨' 표시", @"유지된 삭제 메시지 옆에 '삭제됨'을 표시합니다", ^(BOOL on) { KTRefreshMarks(); }), @"지운 메시지"), sw(KTBlockGone, @"공감·답장·댓글 차단", @"삭제된 메시지에 실수로 공감, 답장, 댓글을 남기지 못하도록 차단합니다", ^(BOOL on) { KTGoneChanged(); })], nil),
     KTGroup(@"수정된 메시지", @[also(edits, @"수정 기록 전체 이력 히스토리")], @"메시지가 수정될 때마다 이전 내용을 저장합니다. 이 설정을 꺼도 저장됩니다."),
-    KTGroup(@"메시지 전송", @[also(sw(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다", nil), @"위치 GPS EXIF 개인정보"), sw(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다", nil)], @"사진을 파일 형식으로 전송하면 촬영 정보가 그대로 포함됩니다. 멘션 설정은 채팅방을 다시 열면 적용됩니다.")]; }]; }
+    KTGroup(@"메시지 전송", @[also(sw(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다", nil), @"위치 GPS EXIF 개인정보"), sw(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다", nil)], @"사진을 파일 형식으로 전송하면 촬영 정보가 그대로 포함됩니다. 멘션 설정은 채팅방을 다시 열면 적용됩니다."),
+    KTGroup(@"오픈채팅", @[also(sw(KTJoined, @"입장·퇴장 안내에서 프로필 열기", @"안내 문구를 누르면 해당 사용자의 프로필이 열립니다", nil), @"들어왔습니다 나갔습니다 오픈프로필")], nil)]; }]; }
 static KTPage *readersPage(void) { return [KTPage title:@"읽은 사람" build:^{ return @[
     KTGroup(nil, @[sw(KTReaders, @"읽은 사람 확인", @"메시지 옆 시간 또는 안 읽음 숫자를 눌러 확인합니다", nil), also(sw(KTReadTimes, @"읽은 시각 기록", @"상대방이 메시지를 읽은 시각을 저장합니다", nil), @"언제 시간"), also(sw(KTFullCount, @"안 읽음 수 전체 표시", @"99+, 300+ 대신 실제 숫자를 표시합니다", nil), @"안읽음 개수 99 300")], @"1:1 채팅방에서는 내가 보낸 메시지 옆을 눌러 확인합니다. 읽은 시각은 상대방이 읽을 때 앱이 연결되어 있던 경우에만 정확하며, '백그라운드 연결 유지'를 켜면 백그라운드 상태에서도 기록됩니다."),
     KTGroup(@"읽은 시각 보관 기간", @[keepReads(0, @"무제한"), keepReads(365, @"1년"), keepReads(90, @"90일"), keepReads(30, @"30일")], @"기간이 지난 기록은 자동으로 삭제되며, 해당 메시지의 읽은 시각은 표시되지 않습니다."),
@@ -108,7 +109,7 @@ static KTItem *web(NSString *icon, UIColor *color, NSString *t, NSString *n, NSS
 static KTSection *helpGroup(void) { return KTGroup(@"문의", @[also(web(@"ladybug", UIColor.systemRedColor, @"버그 제보 및 문의", @"GitHub Issues에 등록해 주세요", @KT_HOME "issues"), @"깃허브 오류 신고 질문 건의"), also(web(@"star.fill", UIColor.systemYellowColor, @"GitHub에서 Star 누르기", @"도움이 되었다면 Star로 응원해 주세요", @KT_HOME), @"깃허브 별 스타 저장소")],
     [NSString stringWithFormat:@"%s\n\nNewTalk %@", KT_HOME, KT_VERSION]); }
 static KTSection *guideGroup(void) {
-    KTItem *i = KTLink(@"hand.wave", UIColor.systemBlueColor, @"처음 안내 다시 보기", @"사용 시 주의 사항, 서명 점검, 권장 설정", nil); i.opens = YES; i.words = @"온보딩 빠른 설정 추천"; i.tap = ^(KTPage *p) { __weak KTPage *w = p; KTSignReady(^{ if (w.viewIfLoaded.window) [w presentViewController:KTMakeWelcome(YES, ^{ [w again]; }) animated:YES completion:nil]; }); }; return KTGroup(@"도움말", @[i], nil);
+    KTItem *i = KTLink(@"hand.wave", UIColor.systemBlueColor, @"온보딩 다시 보기", @"사용 시 주의 사항, 서명 점검, 권장 설정", nil); i.opens = YES; i.words = @"초기 안내 빠른 설정 추천"; i.tap = ^(KTPage *p) { __weak KTPage *w = p; KTSignReady(^{ if (w.viewIfLoaded.window) [w presentViewController:KTMakeWelcome(YES, ^{ [w again]; }) animated:YES completion:nil]; }); }; return KTGroup(@"도움말", @[i], nil);
 }
 UIViewController *KTMakeSettings(void) {
     KTPage *top = [KTPage title:@"트윅 설정" build:^{
