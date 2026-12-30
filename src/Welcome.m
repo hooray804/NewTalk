@@ -75,10 +75,10 @@ static NSArray<KTSection *> *messages(void) {
         KTGroup(@"전송", @[one(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다"), one(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다")], nil)];
 }
 static NSArray<KTSection *> *screens(void) {
-    NSArray *ads = @[@(KTAds), @(KTWebAds), @(KTShortAds)], *tabs = @[@(KTHideGift), @(KTHideShorts), @(KTHideAI), @(KTHideRecommend), @(KTHidePosts), @(KTHideGames)];
+    NSArray *ads = @[@(KTAds), @(KTWebAds), @(KTShortAds)], *tabs = @[@(KTHideGift), @(KTHideShorts), @(KTHideAI), @(KTHideRecommend), @(KTFriendPosts), @(KTHidePosts), @(KTHideGames)];
     return @[advised(@"광고와 친구 탭 선물하기 버튼, 오픈채팅 탭 숏폼을 숨깁니다", [ads arrayByAddingObjectsFromArray:@[@(KTHideGift), @(KTHideShorts)]]),
         KTGroup(@"광고", @[many(@"광고 숨기기", @"목록 배너, 검색 화면, 숏폼 광고를 모두 숨깁니다", ads), folded(@"광고 세부 설정", ^{ return @[one(KTAds, @"목록 및 화면 배너", @"친구, 채팅, 더보기 탭 및 업데이트한 프로필 배너"), one(KTWebAds, @"검색 및 웹 화면 광고", nil), one(KTShortAds, @"숏폼 광고 및 이벤트 알림", @"하단 탭 위에 표시되는 작은 알림도 함께 숨깁니다")]; })], nil),
-        KTGroup(@"탭 정리", @[one(KTHideGift, @"친구 탭 선물하기 버튼 숨기기", nil), one(KTHideShorts, @"오픈채팅 탭 숏폼 숨기기", nil), folded(@"탭 정리 세부 설정", ^{ return @[many(@"추천 및 부가 콘텐츠 모두 숨기기", @"위의 두 항목과 아래 항목을 모두 숨깁니다", tabs), one(KTHideAI, @"친구 탭 AI", nil), one(KTHideRecommend, @"친구 탭 추천 친구", nil), one(KTHidePosts, @"오픈채팅 탭 커뮤니티", nil), one(KTHideGames, @"더보기 탭 게임", nil)]; })],
+        KTGroup(@"탭 정리", @[one(KTHideGift, @"친구 탭 선물하기 버튼 숨기기", nil), one(KTHideShorts, @"오픈채팅 탭 숏폼 숨기기", nil), folded(@"탭 정리 세부 설정", ^{ return @[many(@"추천 및 부가 콘텐츠 모두 숨기기", @"위의 두 항목과 아래 항목을 모두 숨깁니다", tabs), one(KTHideAI, @"친구 탭 AI", nil), one(KTHideRecommend, @"친구 탭 추천 친구", nil), one(KTFriendPosts, @"소식에 친구 게시물만 표시", @"숏폼, 생일, 상태메시지, 추천 친구, 채널 게시물을 숨깁니다"), one(KTHidePosts, @"오픈채팅 탭 커뮤니티", nil), one(KTHideGames, @"더보기 탭 게임", nil)]; })],
             @"이미 표시된 항목은 앱을 재시작해야 사라질 수 있습니다. 하단 탭 순서는 나중에 '화면 > 하단 탭'에서 변경할 수 있습니다.")];
 }
 static NSArray<KTSection *> *running(void) {

@@ -6,7 +6,7 @@
 // Some settings count only for what the app loads next. When one of them was changed and is not as it was at the start, leaving the settings
 // asks whether to close the app. iOS has no way for an app to start itself again, so the user opens it.
 #import "Page.h"
-static const struct { KTFeature f; __unsafe_unretained NSString *name; } kLate[] = {{KTAds, @"광고 숨기기"}, {KTWebAds, @"광고 숨기기"}, {KTShortAds, @"광고 숨기기"}, {KTHideAI, @"친구 탭 AI"}, {KTHideRecommend, @"친구 탭 추천 친구"},
+static const struct { KTFeature f; __unsafe_unretained NSString *name; } kLate[] = {{KTAds, @"광고 숨기기"}, {KTWebAds, @"광고 숨기기"}, {KTShortAds, @"광고 숨기기"}, {KTHideAI, @"친구 탭 AI"}, {KTHideRecommend, @"친구 탭 추천 친구"}, {KTFriendPosts, @"소식에 친구 게시물만 표시"},
     {KTHideShorts, @"오픈채팅 탭 숏폼"}, {KTHidePosts, @"오픈채팅 탭 커뮤니티"}, {KTHideGames, @"더보기 탭 게임"}, {KTNoSentry, @"오류 보고 차단"}};
 static NSString *const kMenu = @"더보기 탭 메뉴";
 static NSArray *kept(NSString *key) { id a = KTGet(key); return [a isKindOfClass:NSArray.class] ? a : @[]; }

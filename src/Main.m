@@ -43,6 +43,8 @@ __attribute__((constructor)) static void start(void) { @autoreleasepool {
     KTInstallAds();
     KTInstallWebAds();
     KTInstallCollapse();
+    KTInstallFeed();
+    KTInstallGames();
     KTInstallBrowser();
     KTInstallSettings();
     KTInstallSendRead();

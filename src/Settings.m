@@ -77,6 +77,7 @@ static KTPage *screenPage(void) { return [KTPage title:@"화면" build:^{ return
         also(sw(KTShortAds, @"숏폼 광고 및 이벤트 알림", @"하단 탭 위에 표시되는 작은 알림도 함께 숨깁니다", nil), @"광고 제거 숏폼 하단바")], kRestart),
     KTGroup(@"화면 요소 숨기기", @[also(sw(KTHideBadges, @"하단 탭 알림 배지", @"안 읽음 숫자와 빨간 점을 모두 숨깁니다", ^(BOOL on) { KTTabsChanged(); }), @"안 읽음 안읽음 배지 뱃지 숫자"),
         also(sw(KTHideGift, @"친구 탭 선물하기 버튼", nil, ^(BOOL on) { KTTidyChanged(); }), @"상단 버튼"), also(sw(KTHideAI, @"친구 탭 AI", nil, nil), @"카나나 에이아이"), also(sw(KTHideRecommend, @"친구 탭 추천 친구", nil, nil), @"추천친구"),
+        also(sw(KTFriendPosts, @"소식에 친구 게시물만 표시", @"숏폼, 생일, 상태메시지, 추천 친구, 채널 게시물을 숨깁니다", nil), @"피드 소식 탭 친구 탭 숨기기"),
         sw(KTHideShorts, @"오픈채팅 탭 숏폼", nil, ^(BOOL on) { KTTidyChanged(); }), sw(KTHidePosts, @"오픈채팅 탭 커뮤니티", nil, nil),
         also(sw(KTHideGames, @"더보기 탭 게임", nil, nil), @"칩")], kRestart),
     KTGroup(@"화면 구성", @[also(KTLink(@"dock.rectangle", UIColor.systemIndigoColor, @"하단 탭", @"탭 표시 여부, 순서 및 Liquid Glass 설정", ^{ return KTMakeTabSettings(); }), @"탭바 순서 쇼핑 리퀴드 글래스 Liquid Glass"), also(KTLink(@"square.grid.2x2", UIColor.systemTealColor, @"더보기 탭 메뉴", @"라이프, 쇼핑 등 메뉴 순서 설정", ^{ return KTMakeMoreSettings(); }), @"정렬 지갑 AI서비스"), also(sw(KTSnow, @"채팅방 눈 내리는 효과 항상 켜기", @"채팅방을 다시 열면 적용됩니다", nil), @"겨울 테마 배경"), sw(KTQuick, @"채팅 목록 설정 버튼 표시", @"채팅 목록 상단에서 트윅 설정을 바로 엽니다", ^(BOOL on) { KTExtrasChanged(); })], nil)]; }]; }
@@ -84,7 +85,7 @@ KTItem *KTBackgroundItem(void) { return also(sw(KTBackground, @"백그라운드 
 static KTPage *appPage(void) { return [KTPage title:@"앱 동작" build:^{
     return @[KTGroup(@"백그라운드", @[KTBackgroundItem()], @"끄면 백그라운드 전환 후 약 30초 뒤에 연결이 종료되어 알림을 받을 수 없습니다. 켜면 연결이 끊겨도 자동으로 다시 연결하지만 배터리 소모가 늘어나며, 앱을 강제 종료하면 동작이 중단됩니다."),
     KTGroup(@"링크 및 저장", @[also(sw(KTBrowser, @"링크를 기본 브라우저로 열기", @"카카오 관련 페이지는 앱 내에서 열립니다", nil), @"사파리 웹 인앱"), sw(KTProfileSave, @"프로필 사진·영상 저장", @"친구 프로필과 게시물 메뉴에 '저장' 항목을 추가합니다", nil)], nil),
-    KTGroup(@"오류 보고", @[also(sw(KTNoSentry, @"오류 보고 차단", @"비정상 종료 및 성능 저하 기록을 Sentry로 전송하지 않습니다", ^(BOOL on) { KTQuietChanged(); }), @"센트리 크래시 수집")], @"오류 보고를 다시 허용하려면 이 설정을 끈 뒤 앱을 재시작해야 합니다.")]; }]; }
+    KTGroup(@"오류 보고", @[also(sw(KTNoSentry, @"오류 보고 차단", @"비정상 종료 및 성능 저하 기록을 Sentry로 전송하지 않습니다", ^(BOOL on) { KTQuietChanged(); }), @"센트리 크래시 수집")], @"오류 보고를 다시 허용하려면 이 설정을 끈 뒤 앱을 재시작해야 합니다."), KTGameScores()]; }]; }
 static KTPage *front(void) { UIViewController *v = KTTop(); if ([v isKindOfClass:UISearchController.class]) v = v.presentingViewController; if ([v isKindOfClass:UINavigationController.class]) v = ((UINavigationController *)v).topViewController; return [v isKindOfClass:KTPage.class] ? (KTPage *)v : nil; }
 static KTPage *dataPage(void) { return [KTPage title:@"백업 및 기록" build:^{
     KTItem *seal = KTRow(@"트윅 데이터 암호화", @"데이터를 AES-256으로 암호화하며, 키는 이 기기의 키체인에만 보관합니다"); seal.isOn = ^{ return KTEncrypting(); }; seal.flip = ^(BOOL on) { __block BOOL ok = NO; KTWork(on ? @"암호화" : @"암호화 해제", ^{ ok = KTSetEncrypting(on); }, ^{ if (!ok) KTSay(on ? @"암호화에 실패했습니다" : @"암호화 해제에 실패했습니다"); [front() again]; }); };

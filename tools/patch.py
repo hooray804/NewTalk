@@ -121,6 +121,11 @@ SITES = [
   ('report: sync asked for', OFF.SITE_SYNC_ASKED, 'f70300aaacffff97f60300aaf50301aa', 'report', 'copy'),
   # A reply typed into a notification, which goes out by HTTP: w25 = its "noSeen", x22 = the task (the room's ID at +0x130), x21 = 1 for an ordinary room. (26.11.2)
   ('no read with: reply in a notification', OFF.SITE_QUICK_REPLY, 'f9079f1ad5a640f9000080d206b57295', ('replace', 22, 21, [MOV_X25_X0], OFF.SITE_QUICK_REPLY + 4), 'copy'),
+  # News in the friends tab: each entry of the answer has a type, read here (x0): 0 = a friend's post, 6 = one the server recommends, 7 = the friends' 24 hour
+  # pictures; 1 to 5, 8 and 9 = status messages, birthdays, recommended friends, short form, ad, short video, channel; 10 = a type the app does not know,
+  # which it leaves out by itself. Make all but 0, 6 and 7 such a type. An answer without any entry counts as an error, and nothing more is loaded: so the
+  # last one (x27 of x26) stays as it is while the list made so far (x21) is empty. (26.11.2)
+  ('only posts of friends', OFF.SITE_FEED, '081c409269ec01d029693a918a000010', [0x92401c08, 0xf94002a9, 0xf9400929, 0xcb1b034a, 0xaa0a0129, 0xb40000c9, 0x52801831, 0x1ac82631, 0x7200023f, 0x52800150, 0x9a901108, 'next'], 'copy'),
 ]
 BEFORE = {OFF.SITE_SYNC_MESSAGES: 4}                # the original bytes above start this much before the site
 EXPECT = {OFF.SITE_REFRESH: 'd305003476', OFF.SITE_SYNC_BADGE: 'ff4303d1', OFF.SITE_DELETED: 'f80300aa', OFF.SITE_ROW: 'fa0300aa', OFF.SITE_PACKET: 'f30300aa'}

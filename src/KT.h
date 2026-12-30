@@ -9,14 +9,14 @@
 void KTLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1,2);
 NSString *KTClass(id o);
 void KTDropLogs(void);
-#define KT_VERSION @"1.0"
+#define KT_VERSION @"1.1"
 #define KT_HOME "https://github.com/hooray804/NewTalk/"
 // Features the user can switch. Only the three about ads and the settings button are on by default, see startsOff().
-typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFeatureCount } KTFeature;
+typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTFeatureCount } KTFeature;
 BOOL KTOn(KTFeature f);
 void KTSetOn(KTFeature f, BOOL on);
 // Sites patched into the app (same order as SITES in patch.py).
-enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteCount };
+enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteFeed, KTSiteCount };
 NSString *KTFolder(void);           // the tweak's own files
 id KTGet(NSString *key);
 void KTPut(NSString *key, id value);
@@ -181,6 +181,9 @@ void KTPickLine(UITableViewCell *cell, int64_t log);
 int64_t KTLogOf(UITableViewCell *cell);
 void KTInstallMore(void);
 UIViewController *KTMakeMoreSettings(void);
+void KTInstallGames(void);
+void KTFeedShown(UICollectionView *v);
+void KTInstallFeed(void);
 void KTInstallQuiet(void);
 void KTQuietChanged(void);
 UIViewController *KTMakeReports(void);

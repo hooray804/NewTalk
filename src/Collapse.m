@@ -34,7 +34,7 @@ static BOOL isAdRow(UITableViewCell *c) {
 static void agree(id list) {
     UITableView *t = list; NSMutableSet *set = objc_getAssociatedObject(t, kKey); BOOL changed = NO; if (!t.window || !set) return;
     for (UITableViewCell *c in t.visibleCells) {
-        NSIndexPath *p = [t indexPathForCell:c]; BOOL ad = KTOn(KTAds) && isAdRow(c); if (!p) continue;
+        NSIndexPath *p = [[t indexPathForCell:c] copy]; BOOL ad = KTOn(KTAds) && isAdRow(c); if (!p) continue;
         fold(c, ad); if (ad != [set containsObject:p]) { ad ? [set addObject:p] : [set removeObject:p]; changed = YES; }
     }
     if (changed) [UIView performWithoutAnimation:^{ [t beginUpdates]; [t endUpdates]; }];   // asks for the heights again
@@ -71,6 +71,7 @@ static BOOL swap(Class c, SEL s, IMP n, void **o) {
 typedef NSCollectionLayoutSection *(^Provider)(NSInteger, id<NSCollectionLayoutEnvironment>);
 static const void *kFlat = &kFlat;
 static BOOL isNewsAd(UICollectionViewCell *c) { Class k = objc_getClass("_TtC11TalkAppBase41BizboardCollectionCellWithoutSoundManager"); return KTOn(KTAds) && k && [c isKindOfClass:k]; }
+static BOOL onlyAd(UICollectionView *v, UICollectionViewCell *c, NSInteger section) { return isNewsAd(c) && [v numberOfItemsInSection:section] == 1; }   // a section with posts in it stays, or they would be collapsed too
 static void again(UICollectionView *x) {   // main thread, not while it is being laid out
     BOOL top = x.contentOffset.y <= -x.adjustedContentInset.top + 1;
     [UIView performWithoutAnimation:^{ [x.collectionViewLayout invalidateLayout]; [x layoutIfNeeded]; if (top) x.contentOffset = CGPointMake(x.contentOffset.x, -x.adjustedContentInset.top); }];
@@ -78,7 +79,7 @@ static void again(UICollectionView *x) {   // main thread, not while it is being
 static void agreeNews(id list) {
     UICollectionView *v = list; UICollectionViewLayout *l = v.collectionViewLayout; NSIndexSet *old = objc_getAssociatedObject(l, kFlat); if (!v.window || !old) return;
     NSMutableIndexSet *ads = [NSMutableIndexSet new], *posts = [NSMutableIndexSet new], *now = [old mutableCopy];
-    for (UICollectionViewCell *c in v.visibleCells) { NSIndexPath *p = [v indexPathForCell:c]; if (p) [isNewsAd(c) ? ads : posts addIndex:p.section]; }
+    for (UICollectionViewCell *c in v.visibleCells) { NSIndexPath *p = [v indexPathForCell:c]; if (p) [onlyAd(v, c, p.section) ? ads : posts addIndex:p.section]; }
     [now removeIndexes:posts]; [now addIndexes:ads]; if ([now isEqualToIndexSet:old]) return;
     objc_setAssociatedObject(l, kFlat, now, OBJC_ASSOCIATION_COPY_NONATOMIC); again(v);
 }
@@ -102,9 +103,10 @@ static id n_init2(NS_RELEASES_ARGUMENT id self, SEL c, Provider p, id k) NS_RETU
 static id n_init2(NS_RELEASES_ARGUMENT id self, SEL c, Provider p, id k) { KTWeak *b = [KTWeak new]; id r = o_init2(self, c, p ? boxed(p, b) : p, k); b->v = r; return r; }
 static void (*o_news)(id, SEL, UICollectionView *, UICollectionViewCell *, NSIndexPath *);
 static void n_news(id self, SEL c, UICollectionView *v, UICollectionViewCell *cell, NSIndexPath *p) {
-    o_news(self, c, v, cell, p);
+    o_news(self, c, v, cell, p); KTFeedShown(v);
     UICollectionViewLayout *l = v.collectionViewLayout; NSIndexSet *old = objc_getAssociatedObject(l, kFlat) ?: [NSIndexSet indexSet];
-    BOOL ad = isNewsAd(cell); fold(cell, ad);
+    fold(cell, isNewsAd(cell)); BOOL ad = onlyAd(v, cell, p.section);
+    if (isNewsAd(cell) && !objc_getAssociatedObject(l, kFlat)) objc_setAssociatedObject(l, kFlat, old, OBJC_ASSOCIATION_COPY_NONATOMIC);   // from now on agreeNews() looks, also when none is collapsed yet
     if (ad == [old containsIndex:p.section]) return;
     NSMutableIndexSet *now = [old mutableCopy]; if (ad) [now addIndex:p.section]; else [now removeIndex:p.section];
     objc_setAssociatedObject(l, kFlat, now, OBJC_ASSOCIATION_COPY_NONATOMIC);

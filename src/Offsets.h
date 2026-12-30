@@ -155,3 +155,4 @@
 #define OFF_SITE_SNOW               0x66b094
 #define OFF_SITE_SYNC_ASKED         0x36e844
 #define OFF_SITE_QUICK_REPLY        0x62dd70
+#define OFF_SITE_FEED               0x27f4db4

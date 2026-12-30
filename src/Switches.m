@@ -8,12 +8,12 @@
 #import "Offsets.h"
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile"};
+static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile", @"friendPosts"};
 // Sites that follow a switch; the others only report. Room enter (both sites) always passes, see push().
 static const struct { int site; KTFeature f; } kFollow[] = {{KTSiteDeleted, KTKeepDeleted}, {KTSiteTyping, KTTyping}, {KTSiteMention, KTMention}, {KTSiteProfileSave, KTProfileSave}, {KTSitePostImage, KTProfileSave}, {KTSitePostVideo, KTProfileSave}, {KTSiteSaveImage, KTProfileSave}, {KTSiteSaveVideo, KTProfileSave},
     {KTSiteShorts, KTHideShorts}, {KTSiteCommunity, KTHidePosts}, {KTSiteRecommend, KTHidePosts}, {KTSitePosts, KTHidePosts},
     {KTSiteShortAd, KTShortAds}, {KTSiteTabNotice, KTShortAds}, {KTSiteMoreAd, KTAds},
-    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow},
+    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow}, {KTSiteFeed, KTFriendPosts},
     {KTSiteReplyStart, KTBlockGone}, {KTSiteComment, KTBlockGone},
     {KTSiteOpenRoom, KTKeepUnread}, {KTSiteOneToOne, KTKeepUnread}, {KTSiteMyCount, KTKeepUnread}};
 // The sites about reads are always on: each asks for the room it is about, see KTHides(). So does the one for reactions.
