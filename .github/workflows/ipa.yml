@@ -1,0 +1,90 @@
+# Copyright (c) 2026 hooray804
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file,
+# You can obtain one at https://mozilla.org/MPL/2.0/.
+# This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
+
+# Builds the tweak and puts it into a KakaoTalk IPA. Started by hand: Actions > Make IPA > Run workflow.
+# The IPA is only an artifact of that run and is gone after three days. It is not signed.
+name: Make IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: Direct https link to a decrypted KakaoTalk IPA of the version in the README
+        required: true
+        type: string
+      bundle_id:
+        description: Bundle identifier, to install beside the original (empty = keep)
+        type: string
+      app_name:
+        description: Name below the icon (empty = keep)
+        type: string
+      remove_extensions:
+        description: Leave out the widgets, the share sheet and the watch app (for a free Apple ID)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Build and inject
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      # The link is taken from the event file and hidden first. As a variable of a step it would be printed in the log.
+      - name: Download the IPA
+        run: |
+          url=$(jq -r '.inputs.ipa_url' "$GITHUB_EVENT_PATH")
+          echo "::add-mask::$url"
+          case "$url" in https://*) ;; *) echo "::error::ipa_url must start with https://"; exit 1 ;; esac
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o input.ipa -- "$url"
+          unzip -tqq input.ipa > /dev/null 2>&1 || { echo "::error::The link does not lead to an IPA. It must be the file itself, not a download page."; exit 1; }
+
+      - uses: actions/checkout@v7
+        with:
+          path: kit
+          persist-credentials: false
+
+      - name: Build the tweak
+        run: |
+          kit/build.sh
+          [ "$(lipo -archs kit/NewTalk.dylib)" = arm64 ]
+          otool -D kit/NewTalk.dylib | grep -x '@rpath/NewTalk.dylib'
+          strings -a -n 3 kit/NewTalk.dylib > strings.txt
+          if grep -E '/Users/|/home/' strings.txt; then
+            echo "::error::A path of the computer it was built on is in the dylib"; exit 1
+          fi
+
+      - name: Inject
+        id: inject
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          APP_NAME: ${{ inputs.app_name }}
+          REMOVE_EXTENSIONS: ${{ inputs.remove_extensions }}
+        run: |
+          version=$(sed -n 's/^#define KT_VERSION @"\([0-9.]*\)"$/\1/p' kit/src/KT.h)
+          app=$(sed -n "s/^VERSION = ('\([0-9.]*\)'.*/\1/p" kit/tools/make_ipa.py)
+          if [ -z "$version" ] || [ -z "$app" ]; then echo "::error::KT_VERSION or VERSION not found"; exit 1; fi
+          out="KakaoTalk-${app}_NewTalk-$version.ipa"
+          args=()
+          if [ -n "$BUNDLE_ID" ]; then args+=("--bundle-id=$BUNDLE_ID"); fi
+          if [ -n "$APP_NAME" ]; then args+=("--name=$APP_NAME"); fi
+          if [ "$REMOVE_EXTENSIONS" = true ]; then args+=(--remove-extensions); fi
+          python3 kit/tools/make_ipa.py input.ipa --output "$out" "${args[@]}"
+          unzip -Z1 "$out" > files.txt
+          grep -qE '^Payload/[^/]+\.app/Frameworks/NewTalk\.dylib$' files.txt
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.inject.outputs.file }}
+          archive: false
+          retention-days: 3
+          if-no-files-found: error

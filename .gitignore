@@ -1,0 +1,19 @@
+# built
+*.dylib
+__pycache__/
+# apps and anything of a signature: never in this repository
+*.ipa
+*.app/
+Payload/
+*.mobileprovision
+*.p12
+*.cer
+*.key
+ent.plist
+# taken from a phone
+*.ktbackup
+*.log
+*.ips
+*.sqlite*
+*.db*
+.DS_Store
