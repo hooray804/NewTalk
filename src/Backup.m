@@ -10,16 +10,16 @@
 static NSString *const kKind = @"NewTalk backup";
 static NSString *listed(NSArray<NSString *> *a) { return [a componentsJoinedByString:@", "]; }
 static NSData *backup(NSArray<NSString *> **lacks) {   // any thread. lacks: what could not be read and is not in it
-    NSMutableDictionary *set = [KTAllSettings() mutableCopy]; [set addEntriesFromDictionary:KTSwitchStates()]; NSData *gone = KTGoneOut(), *reads = KTReadsOut(); NSDictionary *edits = KTEditsOut(); NSMutableArray *no = [NSMutableArray array]; if (!gone) [no addObject:@"삭제된 메시지 표시"]; if (!edits) [no addObject:@"수정 기록"]; if (!reads) [no addObject:@"읽은 시각"]; *lacks = no;
-    return [NSPropertyListSerialization dataWithPropertyList:@{@"kind": kKind, @"format": @1, @"version": KT_VERSION, @"made": NSDate.date, @"settings": set, @"deleted": gone ?: NSData.data, @"reads": reads ?: NSData.data, @"edits": edits ?: @{}} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    NSMutableDictionary *set = [KTAllSettings() mutableCopy]; [set addEntriesFromDictionary:KTSwitchStates()]; NSData *gone = KTGoneOut(), *hidden = KTHiddenOut(), *reads = KTReadsOut(); NSDictionary *edits = KTEditsOut(); NSMutableArray *no = [NSMutableArray array]; if (!gone || !hidden) [no addObject:@"삭제되거나 가려진 메시지 표시"]; if (!edits) [no addObject:@"수정 기록"]; if (!reads) [no addObject:@"읽은 시각"]; *lacks = no;
+    return [NSPropertyListSerialization dataWithPropertyList:@{@"kind": kKind, @"format": @1, @"version": KT_VERSION, @"made": NSDate.date, @"settings": set, @"deleted": gone ?: NSData.data, @"hidden": hidden ?: NSData.data, @"reads": reads ?: NSData.data, @"edits": edits ?: @{}} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
 }
 static NSDictionary *contents(NSData *d) {   // nil = not one of ours, or damaged
     NSDictionary *p = d ? [NSPropertyListSerialization propertyListWithData:d options:NSPropertyListImmutable format:NULL error:NULL] : nil; if (![p isKindOfClass:NSDictionary.class] || ![p[@"kind"] isEqual:kKind]) return nil;
-    return [p[@"format"] isEqual:@1] && [p[@"settings"] isKindOfClass:NSDictionary.class] && [p[@"deleted"] isKindOfClass:NSData.class] && [p[@"reads"] isKindOfClass:NSData.class] && [p[@"made"] isKindOfClass:NSDate.class] && [p[@"reads"] length] % 40 == 0 && [p[@"deleted"] length] % 8 == 0 && [p[@"edits"] isKindOfClass:NSDictionary.class] ? p : nil;
+    return [p[@"format"] isEqual:@1] && [p[@"settings"] isKindOfClass:NSDictionary.class] && [p[@"deleted"] isKindOfClass:NSData.class] && [p[@"reads"] isKindOfClass:NSData.class] && [p[@"made"] isKindOfClass:NSDate.class] && [p[@"reads"] length] % 40 == 0 && [p[@"deleted"] length] % 8 == 0 && [p[@"edits"] isKindOfClass:NSDictionary.class] && (!p[@"hidden"] || ([p[@"hidden"] isKindOfClass:NSData.class] && [p[@"hidden"] length] % 16 == 0)) ? p : nil;   // "hidden" came later
 }
 // The records first: each kind is only added to, so a restore that was cut short can simply be done again. The settings come last and all at once.
 static NSArray<NSString *> *records(NSDictionary *p) {   // any thread; what could not be saved
-    NSMutableArray *no = [NSMutableArray array]; if (KTGoneIn(p[@"deleted"]) < 0) [no addObject:@"삭제된 메시지 표시"]; if (KTEditsIn(p[@"edits"]) < 0) [no addObject:@"수정 기록"]; if (KTReadsIn(p[@"reads"]) < 0) [no addObject:@"읽은 시각"]; return no;
+    NSMutableArray *no = [NSMutableArray array]; BOOL who = KTHiddenIn(p[@"hidden"]), gone = KTGoneIn(p[@"deleted"]) >= 0; if (!who || !gone) [no addObject:@"삭제되거나 가려진 메시지 표시"]; if (KTEditsIn(p[@"edits"]) < 0) [no addObject:@"수정 기록"]; if (KTReadsIn(p[@"reads"]) < 0) [no addObject:@"읽은 시각"]; return no;
 }
 static BOOL settings(NSDictionary *p) {   // main thread; they become those of the backup. Of the two times to keep the records the longer one stays, so that none of them goes
     KTSwapSettings(^{ int was = KTReadDays(); KTReplaceSettings(p[@"settings"]); int days = KTReadDays(); KTSetReadDays(was && days ? MAX(was, days) : 0); KTLoadSwitches(); KTLoadRooms(); });
@@ -52,7 +52,7 @@ static KTPicker *gPicker; static NSURL *gFile;
         if ([f.URLByResolvingSymlinksInPath.path hasPrefix:[NSURL fileURLWithPath:NSTemporaryDirectory()].URLByResolvingSymlinksInPath.path]) [NSFileManager.defaultManager removeItemAtURL:f error:nil];   // the picker's copy
     }, ^{
         if (!v.viewIfLoaded.window) return; if (!p) { whenFree(v, 0, ^{ [v presentViewController:note(@"복원할 수 없습니다", @"트윅 백업 파일이 아니거나 파일이 손상되었습니다.") animated:YES completion:nil]; }); return; }
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"이 백업 파일로 복원하시겠습니까?" message:[NSString stringWithFormat:@"%@에 생성된 백업입니다.\n현재 설정은 백업 파일로 덮어쓰며, 삭제된 메시지 %lu건, 수정 기록 %lu건, 읽은 시각 %lu건은 기존 기록에 병합됩니다. 읽은 시각 보관 기간은 현재 설정과 백업 중 더 긴 쪽으로 유지됩니다.", [NSDateFormatter localizedStringFromDate:p[@"made"] dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle], (unsigned long)[p[@"deleted"] length] / 8, (unsigned long)[p[@"edits"] count], (unsigned long)[p[@"reads"] length] / 40] preferredStyle:UIAlertControllerStyleAlert];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"이 백업 파일로 복원하시겠습니까?" message:[NSString stringWithFormat:@"%@에 생성된 백업입니다.\n현재 설정은 백업 파일로 덮어쓰며, 삭제되거나 가려진 메시지 %lu건, 수정 기록 %lu건, 읽은 시각 %lu건은 기존 기록에 병합됩니다. 읽은 시각 보관 기간은 현재 설정과 백업 중 더 긴 쪽으로 유지됩니다.", [NSDateFormatter localizedStringFromDate:p[@"made"] dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle], (unsigned long)[p[@"deleted"] length] / 8, (unsigned long)[p[@"edits"] count], (unsigned long)[p[@"reads"] length] / 40] preferredStyle:UIAlertControllerStyleAlert];
         [a addAction:[UIAlertAction actionWithTitle:@"취소" style:UIAlertActionStyleCancel handler:nil]]; [a addAction:[UIAlertAction actionWithTitle:@"복원" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { restore(p, size, done); }]];
         whenFree(v, 0, ^{ [v presentViewController:a animated:YES completion:nil]; }); });
 }

@@ -18,7 +18,7 @@ static void say(NSString *t) {
     static double last; double now = CFAbsoluteTimeGetCurrent(); if (now - last < 1.5) return; last = now;   // one tap can come through here twice
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 350 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ KTSay(t); });   // after a menu has closed
 }
-static BOOL hold(int64_t log) { if (!KTOn(KTBlockGone) || !KTIsGone(log)) return NO; KTLog(@"GONE held back"); dispatch_async(dispatch_get_main_queue(), ^{ say(@"삭제된 메시지이므로 보내지 않았습니다"); }); return YES; }
+static BOOL hold(int64_t log) { if (!KTOn(KTBlockGone) || !KTIsGone(log)) return NO; int64_t who; BOOL hid = KTHiddenBy(log, &who); KTLog(@"GONE held back"); dispatch_async(dispatch_get_main_queue(), ^{ say(hid ? @"가려진 메시지이므로 보내지 않았습니다" : @"삭제된 메시지이므로 보내지 않았습니다"); }); return YES; }
 static BOOL locked(void) { if (!KTNoSend(KTHere())) return NO; KTLog(@"ROOM held back"); dispatch_async(dispatch_get_main_queue(), ^{ say(@"메시지 전송이 차단된 채팅방입니다"); }); return YES; }
 static int holdGone(void *msg) { return hold(KTLogID(msg)); }   // 1 = leave the function
 static int holdReaction(void *msg) { return locked() || holdGone(msg); }

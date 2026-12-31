@@ -8,12 +8,12 @@
 #import "Offsets.h"
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile", @"friendPosts"};
+static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile", @"friendPosts", @"keepHidden", @"blankMessage", @"showKicker"};
 // Sites that follow a switch; the others only report. Room enter (both sites) always passes, see push().
-static const struct { int site; KTFeature f; } kFollow[] = {{KTSiteDeleted, KTKeepDeleted}, {KTSiteTyping, KTTyping}, {KTSiteMention, KTMention}, {KTSiteProfileSave, KTProfileSave}, {KTSitePostImage, KTProfileSave}, {KTSitePostVideo, KTProfileSave}, {KTSiteSaveImage, KTProfileSave}, {KTSiteSaveVideo, KTProfileSave},
+static const struct { int site; KTFeature f; } kFollow[] = {{KTSiteTyping, KTTyping}, {KTSiteMention, KTMention}, {KTSiteProfileSave, KTProfileSave}, {KTSitePostImage, KTProfileSave}, {KTSitePostVideo, KTProfileSave}, {KTSiteSaveImage, KTProfileSave}, {KTSiteSaveVideo, KTProfileSave},
     {KTSiteShorts, KTHideShorts}, {KTSiteCommunity, KTHidePosts}, {KTSiteRecommend, KTHidePosts}, {KTSitePosts, KTHidePosts},
     {KTSiteShortAd, KTShortAds}, {KTSiteTabNotice, KTShortAds}, {KTSiteMoreAd, KTAds},
-    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow}, {KTSiteFeed, KTFriendPosts},
+    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow}, {KTSiteFeed, KTFriendPosts}, {KTSiteHidden, KTKeepHidden}, {KTSiteHiddenMany, KTKeepHidden}, {KTSiteKickText, KTKicker},
     {KTSiteReplyStart, KTBlockGone}, {KTSiteComment, KTBlockGone},
     {KTSiteOpenRoom, KTKeepUnread}, {KTSiteOneToOne, KTKeepUnread}, {KTSiteMyCount, KTKeepUnread}};
 // The sites about reads are always on: each asks for the room it is about, see KTHides(). So does the one for reactions.
@@ -27,13 +27,14 @@ const void *KTAppHeader(void) {
 static void push(void) {
     if (!gSwitch) return;
     for (size_t i = 0; i < sizeof kFollow / sizeof *kFollow; i++) gSwitch[kFollow[i].site] = gOff[kFollow[i].f];
+    gSwitch[KTSiteDeleted] = gOff[KTKeepDeleted] && gOff[KTKeepHidden];   // hiding comes this way as well; the callback knows which it is
     // Entering a room does not mark anything as read; the message sync the app sends around it, also right after leaving, does.
     // So the app enters and leaves as usual and only the sync is held back. Without this library both sites keep blocking the room report.
     gSwitch[KTSiteEnter] = gSwitch[KTSiteEnterAll] = 1;
 }
 static BOOL isAds(int f) { return f == KTAds || f == KTWebAds || f == KTShortAds; }
 static BOOL startsOff(int f) { return !isAds(f) && f != KTQuick; }   // everything else only when asked
-static BOOL safer(int f) { return f == KTRead || f == KTTyping || f == KTKeepUnread || f == KTKeepDeleted || !startsOff(f); }
+static BOOL safer(int f) { return f == KTRead || f == KTTyping || f == KTKeepUnread || f == KTKeepDeleted || f == KTKeepHidden || !startsOff(f); }
 BOOL KTOn(KTFeature f) { return !gOff[f]; }
 void KTSetOn(KTFeature f, BOOL on) { gOff[f] = !on; push(); KTPut(kKeys[f], @(on)); KTLog(@"SWITCH %@ %@", kKeys[f], on ? @"on" : @"off"); }
 uint32_t KTPasses(int s) { return gPasses ? gPasses[s] : 0; }

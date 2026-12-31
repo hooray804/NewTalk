@@ -57,6 +57,8 @@
 
 // Places inside the app's objects
 #define OFF_PACKET_ID           0x14        // LocoPacket.header: the number of the request
+#define OFF_NO_EMOTICON         0xe66b64    // ChatInputController: no emoticon is chosen to go out with the text
+#define OFF_INPUT_HAS_CONTENTS  0x340       // ChatInputTextView, from its class: BaseTextView.hasContents in the table of methods
 #define OFF_PACKET_METHOD       0x20        // LocoPacket.header.method, a String
 #define OFF_PACKET_BODY         0x30        // LocoPacket.body, a Data
 #define OFF_WRITE_ROOM          0x0         // the requests that send a message: the room, "noSeen", the scope
@@ -156,3 +158,9 @@
 #define OFF_SITE_SYNC_ASKED         0x36e844
 #define OFF_SITE_QUICK_REPLY        0x62dd70
 #define OFF_SITE_FEED               0x27f4db4
+#define OFF_SITE_HIDDEN             0x82f0c8
+#define OFF_EXIT_HIDDEN             0x82f33c
+#define OFF_SITE_HIDDEN_MANY        0x8305dc
+#define OFF_ELSE_HIDDEN_MANY        0x8305f4
+#define OFF_EXIT_HIDDEN_MANY        0x830694
+#define OFF_SITE_KICK_TEXT          0x4b24084

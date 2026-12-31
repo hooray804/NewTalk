@@ -50,6 +50,8 @@ __attribute__((constructor)) static void start(void) { @autoreleasepool {
     KTInstallSendRead();
     KTInstallHistory();
     KTInstallMarks();
+    KTInstallJoined();
+    KTInstallBlank();
     KTInstallCounts();
     KTInstallPhotos();
     KTInstallVideos();

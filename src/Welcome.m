@@ -3,7 +3,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
 
-// The first start: when the main screen is there, after signing in, an opening screen (Intro.m) and seven pages. What to know, then how the app is signed, then the
+// The first start: when the main screen is there, after signing in, an opening screen (Intro.m) and eight pages. What to know, then how the app is signed, then the
 // settings most people look for, one subject a page, with the details folded in, and a room to try the eye button in. Nothing is switched on without a tap. Shown once; closed before the end, it comes again at the next
 // start. Whoever has used the settings before does not get it. The alert about the signature (Sign.m) waits until this is through.
 #import "Page.h"
@@ -14,7 +14,7 @@ static BOOL used(void) { if (KTEncrypting()) return YES; NSDictionary *d = KTAll
 BOOL KTWelcomed(void) {   // main thread
     static BOOL yes; if (yes || (yes = there(@"welcomed"))) return YES; if (there(@"welcoming") || !used()) return NO; leave(@"welcomed"); return yes = YES;
 }
-enum { kPages = 7 };
+enum { kPages = 8 };
 @interface KTStep : KTPage @property (nonatomic) int number; @property (nonatomic) UIView *top; @property (nonatomic) int tried; @property (nonatomic) BOOL sure, trial; @property (nonatomic, copy) NSString *word, *skip; @property (nonatomic, copy) void (^next)(UIViewController *v), (^end)(UIViewController *v); @end   // a page with one button that stays at the bottom
 @implementation KTStep { UIView *_foot; UIButton *_go; CGFloat _wide; UIContentSizeCategory _fit; }   // _wide, _fit: what the top was measured for
 - (void)viewDidLoad {
@@ -44,7 +44,7 @@ enum { kPages = 7 };
 // The switches. Each does what its row in the settings does, and brings the rows that depend on it up to date.
 static void after(KTFeature f, BOOL on) {
     switch (f) {
-        case KTRead: KTRecount(); KTEyeChanged(); break; case KTReadButton: KTEyeChanged(); break; case KTKeepUnread: KTRecount(); break; case KTMark: KTRefreshMarks(); break; case KTBlockGone: KTGoneChanged(); break;
+        case KTRead: KTRecount(); KTEyeChanged(); break; case KTReadButton: KTEyeChanged(); break; case KTKeepUnread: KTRecount(); break; case KTMark: case KTKeepHidden: KTRefreshMarks(); break; case KTBlockGone: KTGoneChanged(); break;
         case KTShowEdits: if (on) KTHistoryAgain(); KTRefreshMarks(); break; case KTHideGift: case KTHideShorts: KTTidyChanged(); break; case KTNoSentry: KTQuietChanged(); break; case KTBackground: KTBackgroundItem().flip(on); break; default: break; }
 }
 static BOOL works(KTFeature f) { return KTSitesReady() || !KTSwitch(f, nil, nil).needsSites; }
@@ -79,12 +79,16 @@ static NSArray<KTSection *> *reading(void) {
         KTGroup(@"입력", @[one(KTTyping, @"입력 중 숨기기", @"메시지를 입력 중이라는 상태를 상대방에게 알리지 않습니다")], nil)];
 }
 static NSArray<KTSection *> *messages(void) {
-    return @[advised(@"삭제·수정된 메시지와 읽은 사람을 확인하고, 안 읽음 수를 모두 표시하며, 오픈채팅 입장·퇴장 안내에서 프로필을 엽니다", @[@(KTKeepDeleted), @(KTMark), @(KTBlockGone), @(KTShowEdits), @(KTReaders), @(KTFullCount), @(KTJoined)]),
+    return @[advised(@"삭제·수정된 메시지와 읽은 사람을 확인하고, 안 읽음 수를 모두 표시합니다", @[@(KTKeepDeleted), @(KTMark), @(KTBlockGone), @(KTShowEdits), @(KTReaders), @(KTFullCount)]),
         KTGroup(@"삭제 및 수정", @[with(one(KTKeepDeleted, @"삭제된 메시지 유지", @"상대방이 모두에게서 삭제해도 화면에 남습니다"), @[@(KTMark)]), folded(@"삭제된 메시지 세부 설정", ^{ return @[one(KTMark, @"'삭제됨' 표시", @"유지된 삭제 메시지 옆에 '삭제됨'을 표시합니다"), one(KTBlockGone, @"공감·답장·댓글 차단", @"삭제된 메시지에 실수로 공감, 답장, 댓글을 남기지 못하도록 차단합니다")]; }),
             one(KTShowEdits, @"수정 전 내용 보기", @"메시지 옆 '수정 전'을 눌러 이전 내용을 확인합니다")], nil),
         KTGroup(@"읽은 사람", @[one(KTReaders, @"읽은 사람 확인", @"메시지 옆 시간 또는 안 읽음 숫자를 눌러 확인합니다"), one(KTFullCount, @"안 읽음 수 전체 표시", @"99+, 300+ 대신 실제 숫자를 표시합니다"), one(KTReadTimes, @"읽은 시각 기록", @"상대방이 메시지를 읽은 시각을 저장합니다")], nil),
-        KTGroup(@"오픈채팅", @[one(KTJoined, @"입장·퇴장 안내에서 프로필 열기", @"안내 문구를 누르면 해당 사용자의 프로필이 열립니다")], nil),
-        KTGroup(@"전송", @[one(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다"), one(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다")], nil)];
+        KTGroup(@"전송", @[one(KTPhotoInfo, @"사진·영상 촬영 정보 제거", @"위치와 촬영 정보를 제거하고 전송합니다"), one(KTBlank, @"공백 메시지 전송", @"띄어쓰기나 줄바꿈만 입력해도 전송할 수 있습니다"), one(KTMention, @"1:1 채팅 멘션 사용", @"@를 입력하면 상대방 이름이 표시됩니다")], nil)];
+}
+static NSArray<KTSection *> *openChats(void) {
+    return @[advised(@"입장, 퇴장 등의 안내를 누르면 해당 사용자의 프로필이 열립니다", @[@(KTJoined)]),
+        KTGroup(@"채팅방 안내", @[one(KTJoined, @"안내에서 프로필 열기", @"입장, 퇴장, 내보내기, 방장·부방장 변경 안내를 누르면 프로필이 열립니다"), one(KTKicker, @"내보낸 사람 표시", @"내보내기 안내에 내보낸 사람의 이름을 함께 표시합니다")], nil),
+        KTGroup(@"가려진 메시지", @[one(KTKeepHidden, @"가려진 메시지 유지", @"방장이나 부방장이 가린 메시지가 화면에 남습니다. 옆의 '가려짐'을 누르면 가린 사람을 확인합니다")], @"설정을 켜기 전에 가려진 메시지는 복구할 수 없습니다. 유지된 메시지는 나중에 '오픈채팅 > 가려진 메시지 모아보기'에서 확인할 수 있습니다.")];
 }
 static NSArray<KTSection *> *screens(void) {
     NSArray *ads = @[@(KTAds), @(KTWebAds), @(KTShortAds)], *tabs = @[@(KTHideGift), @(KTHideShorts), @(KTHideAI), @(KTHideRecommend), @(KTFriendPosts), @(KTHidePosts), @(KTHideGames)];
@@ -110,7 +114,7 @@ static KTStep *eye(NSString *title, BOOL again) {   // the eye button in a room 
     w = s; s.trial = YES; s.tried = again ? 0 : gTried; s.top = KTMakeTry(^(BOOL held) { KTStep *x = w; if (!x) return; int was = x.tried; x.tried |= held ? 2 : 1; if (x.tried != was) { if (!again) gTried = x.tried; [x ready]; [x again]; } }); return s;
 }
 static KTStep *step(int n, BOOL again, void (^end)(UIViewController *)) {
-    static NSString *const t[kPages] = {@"시작하기 전에", @"서명 점검", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, signing, reading, NULL, messages, screens, running};
+    static NSString *const t[kPages] = {@"시작하기 전에", @"서명 점검", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"오픈채팅", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, signing, reading, NULL, messages, openChats, screens, running};
     KTStep *s = f[n] ? (KTStep *)[KTStep title:t[n] build:^{ return f[n](); }] : eye(t[n], again); s.number = n; s.end = end; s.sure = !again; s.skip = again ? @"닫기" : @"건너뛰기"; s.word = n == kPages - 1 ? again ? @"완료" : @"시작하기" : n ? @"다음" : @"확인"; s.next = n == kPages - 1 ? end : ^(UIViewController *v) { if (v.navigationController.topViewController == v) [v.navigationController pushViewController:step(n + 1, again, end) animated:YES]; }; return s;   // once, however often it is tapped
 }
 // Nothing is typed here. The screen below may still ask for the keyboard, right after signing in for one, and it would come up over this.

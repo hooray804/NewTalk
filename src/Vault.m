@@ -44,7 +44,7 @@ BOOL KTWriteData(NSString *name, NSData *d) {
     NSData *o = KTEncrypting() ? seal(d) : d; NSError *e = nil; if (!o) { KTLog(@"VAULT not saved, no key"); return NO; }   // never plain instead, and never over what cannot be read now
     if ([o writeToFile:path(name) options:NSDataWritingAtomic | guard(name) error:&e]) return YES; KTLog(@"STORE not saved code=%ld", (long)e.code); return NO;
 }
-static BOOL rewrite(void) { BOOL a = KTStoreRewrite(), b = KTMarksRewrite(), c = KTUsageRewrite(), d = KTReadsConvert(), e = KTScenesRewrite(), f = KTEditsRewrite(); KTLog(@"VAULT rewritten settings=%d ids=%d usage=%d reads=%d scenes=%d edits=%d", a, b, c, d, e, f); return a && b && c && d && e && f; }
+static BOOL rewrite(void) { BOOL a = KTStoreRewrite(), b = KTMarksRewrite(), c = KTUsageRewrite(), d = KTReadsConvert(), e = KTScenesRewrite(), f = KTEditsRewrite(), g = KTHiddenRewrite(); KTLog(@"VAULT rewritten settings=%d ids=%d usage=%d reads=%d scenes=%d edits=%d hidden=%d", a, b, c, d, e, f, g); return a && b && c && d && e && f && g; }
 BOOL KTSetEncrypting(BOOL on) {   // any thread, one at a time. NO = it stays as it was. What was put aside goes: it would stay plain, or lose its key
     if (on == KTEncrypting()) return YES; if (KTVaultState()) return NO;
     if (on) {
@@ -61,7 +61,7 @@ void KTVaultReset(void) {   // the key is gone, so what was sealed can never be 
 static BOOL isPlain(NSString *n) { NSData *d = [NSData dataWithContentsOfFile:path(n) options:NSDataReadingMappedIfSafe error:nil]; return [n isEqual:@"reads.db"] ? d.length >= 16 && !memcmp(d.bytes, "SQLite format 3", 16) : d.length >= 4 && memcmp(d.bytes, "KTE1", 4); }
 static void finish(void) {   // the app was closed in the middle of switching: seal what is still plain. By way of the main queue, so not before everything is installed
     dispatch_async(dispatch_get_main_queue(), ^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSArray *all = @[@"settings.plist", @"deleted.ids", @"usage.plist", @"scenes.plist", @"edits.plist", @"reads.db"], *pics = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:KTFolder() error:nil] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'scene-'"]];
+        NSArray *all = @[@"settings.plist", @"deleted.ids", @"hidden.ids", @"usage.plist", @"scenes.plist", @"edits.plist", @"reads.db"], *pics = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:KTFolder() error:nil] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'scene-'"]];
         for (NSString *n in [all arrayByAddingObjectsFromArray:pics ?: @[]]) if (KTEncrypting() && isPlain(n)) { KTLog(@"VAULT still plain: %@", n); rewrite(); KTDropAside(); return; } }); });
 }
 void KTInstallVault(void) {   // started before the first unlock: read everything once the key can be read

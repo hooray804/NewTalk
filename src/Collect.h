@@ -7,7 +7,8 @@
 #import "KT.h"
 @interface KTGoneItem : NSObject @property (nonatomic) int64_t log, room, author; @property (nonatomic) int type; @property (nonatomic, copy) NSString *text; @property (nonatomic) NSDate *at; @property (nonatomic) BOOL hollow; @end
 NSArray<KTGoneItem *> *KTMessages(NSString *where);   // main thread; SQL for a WHERE; both the usual and the open chat rooms
-NSString *KTNameOf(id chat, int64_t user);
+NSString *KTNameOf(id chat, int64_t user);           // "(이름 없음)" when it is not known
+int64_t KTChatOf(void *message);                      // the number of its room, 0 = not known
 KTGoneItem *KTFacts(void *message);                    // nil = not one the server knows
 void KTEachMessage(NSString *where, BOOL open, void (^f)(void *message));   // the same, with the app's own object, which lives as long as f runs
 NSArray *KTAllChats(NSUInteger most);                 // the latest first

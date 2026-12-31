@@ -13,15 +13,16 @@ except OSError: sys.exit('STOP: src/Offsets.h not found. Keep this script in the
 OFF = types.SimpleNamespace(**{name: int(n, 0) for name, n in re.findall(r'^#define OFF_(\w+) +(0x[0-9a-f]+|\d+)\b', numbers, re.M)})   # all positions in the app
 I = lambda h: struct.unpack('<I', bytes.fromhex(h))[0]
 RET, MOV_W1_0, MOV_X23_X1 = 0xd65f03c0, 0x52800001, 0xaa0103f7
-MOV_X22_X23, MOV_X25_X24, MOV_X25_X0, STUR_ZERO_FP_58 = 0xaa1703f6, 0xaa1803f9, 0xaa0003f9, 0xf81a83bf
+MOV_X22_X23, MOV_X25_X24, MOV_X25_X0, MOV_X19_X0, STUR_ZERO_FP_58 = 0xaa1703f6, 0xaa1803f9, 0xaa0003f9, 0xaa0003f3, 0xf81a83bf
 TABLE, CODE, TEXT, SLOT, HITS, PASS, CALL, MOST = OFF.TABLE, OFF.CODE, OFF.TEXT, OFF.SLOT, OFF.SLOT_HITS, OFF.SLOT_PASS, OFF.SLOT_CALL, 64   # MOST: how many sites fit
 # (name, site, original bytes, action, how to run the original instruction)
-#   action: list of words, 'next' (go on after the site) and ('b', target), or one of ('b', target[, words]), ('call', target), ('ask', register, target[, words]), ('maybe', register, target[, words, second register]), ('replace', register, register[, words, target]); None and 'report' only watch.
+#   action: list of words, 'next' (go on after the site) and ('b', target), or one of ('b', target[, words]), ('ask', register, target[, words, second register, third register]), ('maybe', register, target[, words, second register]), ('replace', register, register[, words, target, third register]); None and 'report' only watch.
 #   original: 'copy' or (inverted-condition word that skips 8 bytes, target)
 SITES = [
   # updateChatRewriteMessage(_:byHost:): right after the app worked out which message to delete (x0 = its log ID).
-  # Tell the dylib that ID, then take the app's own "no such message" exit, so the stored original is kept.
-  ('keep deleted messages', OFF.SITE_DELETED, None, ('call', OFF.EXIT_DELETED), 'copy'),
+  # Tell the dylib that ID, the notice (x21) and whether the host did it (x19). Unless it answers 0, take the app's own "no such message" exit, so the
+  # stored original is kept.
+  ('keep deleted messages', OFF.SITE_DELETED, None, ('ask', 0, OFF.EXIT_DELETED, [], 21, 19), 'copy'),
   # SendTypingActionUseCase.onTypingAction(type:): the only place that sends "typing".
   ('typing', OFF.SITE_TYPING, 'e923ba6dfa6701a9f85f02a9f65703a9', [RET], 'copy'),
   # Reply to each received message: encode notiRead = false. The request does not say which room, so the dylib goes by the room on screen.
@@ -126,6 +127,12 @@ SITES = [
   # which it leaves out by itself. Make all but 0, 6 and 7 such a type. An answer without any entry counts as an error, and nothing more is loaded: so the
   # last one (x27 of x26) stays as it is while the list made so far (x21) is empty. (26.11.2)
   ('only posts of friends', OFF.SITE_FEED, '081c409269ec01d029693a918a000010', [0x92401c08, 0xf94002a9, 0xf9400929, 0xcb1b034a, 0xaa0a0129, 0xb40000c9, 0x52801831, 0x1ac82631, 0x7200023f, 0x52800150, 0x9a901108, 'next'], 'copy'),
+  # Open chats: the host or a co-host hid a message. x0 = its log ID, x19 = the notice: the app's own "no such message" exit, as above. (26.11.2)
+  ('keep hidden messages', OFF.SITE_HIDDEN, 'fa0300aaf40313aacb340e9586a0eb97', ('ask', 0, OFF.EXIT_HIDDEN, [], 19), 'copy'),
+  # Several hidden at once: a loop over the messages found. x26 = the log ID of this one, x21 = the notice: what the loop does with one that is hidden already.
+  ('keep hidden messages (several)', OFF.SITE_HIDDEN_MANY, 'c00000b46507e09736e4df97080146f9', ('ask', 26, OFF.EXIT_HIDDEN_MANY, [], 21), (0xb5000040, OFF.ELSE_HIDDEN_MANY)),
+  # The text of the notice that somebody was removed from an open chat, just made (x0, x1, owned; x19 = the notice, whose author did it). The dylib may give another. (26.11.2)
+  ('who removed somebody', OFF.SITE_KICK_TEXT, 'f30300aaf40301aa', ('replace', 0, 1, [MOV_X19_X0], OFF.SITE_KICK_TEXT + 4, 19), 'copy'),
 ]
 BEFORE = {OFF.SITE_SYNC_MESSAGES: 4}                # the original bytes above start this much before the site
 EXPECT = {OFF.SITE_REFRESH: 'd305003476', OFF.SITE_SYNC_BADGE: 'ff4303d1', OFF.SITE_DELETED: 'f80300aa', OFF.SITE_ROW: 'fa0300aa', OFF.SITE_PACKET: 'f30300aa'}
@@ -158,12 +165,11 @@ def stub(i, pc, site, word, action, orig):
     else:
         w.append(0x39400000 | (lo + i) << 10 | 16 << 5 | 17); jump(W17_SET, 'original')   # switch byte
         if kind in ('ask', 'maybe'):                                  # callback(register): 0 = original; no callback = act, for 'maybe' original
-            callback(); jump(NO_CALLBACK, 'act' if kind == 'ask' else 'original'); w.extend([PUSH2, MOV(0, action[1])] + ([MOV(1, action[4])] if len(action) > 4 else []) + [BLR, 0x2a0003f1, POP2]); jump(W17_ZERO, 'original')
+            callback(); jump(NO_CALLBACK, 'act' if kind == 'ask' else 'original'); w.extend([PUSH2, MOV(0, action[1])] + [MOV(k, r) for k, r in enumerate(action[4:], 1)] + [BLR, 0x2a0003f1, POP2]); jump(W17_ZERO, 'original')
             marks['act'] = len(w); slot(); count(HITS); w.extend(action[3] if len(action) > 3 else []); w.append(b(at(), action[2]))
         elif kind == 'replace':                                       # x0 = callback(register, register) stands for the original instruction
-            callback(); jump(NO_CALLBACK, 'original'); w.extend([MOV(0, action[1]), MOV(1, action[2]), BLR]); slot(); count(HITS)
-            more, to = action[3:] or ([], site + 4); w.extend(more); w.append(b(at(), to))
-        elif kind == 'call': count(HITS); callback(); jump(NO_CALLBACK, 'go'); w.append(BLR); marks['go'] = len(w); w.append(b(at(), action[1]))
+            callback(); jump(NO_CALLBACK, 'original'); w.extend([MOV(k, r) for k, r in enumerate(action[1:3] + action[5:])] + [BLR]); slot(); count(HITS)
+            more, to = action[3:5] or ([], site + 4); w.extend(more); w.append(b(at(), to))
         elif kind == 'b': count(HITS); w.extend(action[2] if len(action) > 2 else []); w.append(b(at(), action[1]))
         else:
             count(HITS)

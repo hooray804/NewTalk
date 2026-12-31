@@ -230,16 +230,11 @@ static NSArray<KTSection *> *locked(void) { NSMutableArray *a = [NSMutableArray 
 static NSMutableIndexSet *gOnly;   // only the changed ones are shown: those that were when it was switched on, so that one that is put back stays in its place
 static BOOL shown(int i) { return !gOnly || gOther[i] || [gOnly containsIndex:i]; }
 static NSArray<KTItem *> *of(int g) { NSMutableArray *r = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if (kOptions[i].group == g && shown(i)) [r addObject:item(i)]; return r; }
-static NSString *list(void) {   // to paste into a report
-    NSMutableArray *a = [NSMutableArray arrayWithObject:[NSString stringWithFormat:@"NewTalk %@, KakaoTalk %@", KT_VERSION, [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]]];
-    for (int i = 0; i < kCount; i++) if (gOther[i]) [a addObject:[NSString stringWithFormat:@"%s = %@", kOptions[i].key, kOptions[i].was ? @"꺼짐" : @"켜짐"]]; return [a componentsJoinedByString:@"\n"];
-}
 static NSArray<NSNumber *> *lastOnes(void) { NSMutableArray *a = [NSMutableArray array]; for (int i = 0; i < kCount; i++) if ([gLast containsObject:@(kOptions[i].key)]) [a addObject:@(i)]; return a; }
 static KTSection *choices(void) {   // what can be done with all changed ones
     NSMutableArray *a = [NSMutableArray array]; NSArray<NSNumber *> *last = gUsed ? nil : lastOnes();
     if (gUsed || gOnly) { KTItem *o = KTRow(@"변경한 옵션만 보기", gUsed ? [NSString stringWithFormat:@"%d개 변경됨", (int)gUsed] : @"변경한 옵션이 없습니다"); o.isOn = ^{ return (BOOL)(gOnly != nil); }; o.flip = ^(BOOL on) { gOnly = on ? [NSMutableIndexSet indexSet] : nil; if (on) for (int i = 0; i < kCount; i++) if (gOther[i]) [gOnly addIndex:i]; }; [a addObject:o]; }
     if (gUsed) {
-        KTItem *copy = KTRow(@"변경한 옵션 목록 복사", @"버그 제보에 첨부할 수 있습니다"); copy.tap = ^(KTPage *p) { UIPasteboard.generalPasteboard.string = list(); KTSay(@"복사했습니다"); }; [a addObject:copy];
         KTItem *off = KTRow([NSString stringWithFormat:@"변경한 옵션 %d개 모두 되돌리기", (int)gUsed], nil); off.danger = YES; off.tap = ^(KTPage *p) { [p ask:@"변경한 옵션을 모두 되돌리시겠습니까?" note:@"모든 옵션이 원래 값으로 돌아갑니다. 다른 옵션을 변경하기 전까지는 다시 적용할 수 있습니다." button:@"되돌리기" then:^{ putBack(); gOnly = nil; [p again]; }]; }; [a addObject:off];
     }
     if (last.count) {

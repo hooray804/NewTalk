@@ -12,11 +12,11 @@ void KTDropLogs(void);
 #define KT_VERSION @"1.1"
 #define KT_HOME "https://github.com/hooray804/NewTalk/"
 // Features the user can switch. Only the three about ads and the settings button are on by default, see startsOff().
-typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTFeatureCount } KTFeature;
+typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTKeepHidden, KTBlank, KTKicker, KTFeatureCount } KTFeature;
 BOOL KTOn(KTFeature f);
 void KTSetOn(KTFeature f, BOOL on);
 // Sites patched into the app (same order as SITES in patch.py).
-enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteFeed, KTSiteCount };
+enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteFeed, KTSiteHidden, KTSiteHiddenMany, KTSiteKickText, KTSiteCount };
 NSString *KTFolder(void);           // the tweak's own files
 id KTGet(NSString *key);
 void KTPut(NSString *key, id value);
@@ -135,7 +135,7 @@ int KTHoldPacket(const uint8_t *packet, const char *name, void *session);
 void KTInstallUsage(void);
 void KTUse(NSString *what, long n);
 UIViewController *KTMakeUsage(void);
-UIViewController *KTMakeCollect(void);
+UIViewController *KTMakeCollect(BOOL hidden);   // the messages the host hid, or those deleted for everyone
 void KTInstallCollect(void);
 BOOL KTForgetGone(NSArray<NSNumber *> *logs);   // no longer kept: the user deleted them here; YES = there were some
 id KTChatWith(int64_t room);
@@ -158,7 +158,20 @@ void KTInstallStay(void);
 void KTAskNotifications(void (^done)(BOOL ok));
 UIViewController *KTTop(void);
 int64_t KTLogID(void *msg);          // 0 = not a message the server knows
-BOOL KTIsGone(int64_t log);          // deleted for everyone, only kept here
+int64_t KTAuthorOf(void *msg);       // who sent it, 0 = not known
+BOOL KTIsGone(int64_t log);          // deleted for everyone or hidden by the host, only kept here
+void KTKeepGone(int64_t log);        // any thread
+// Messages the host hid (Hidden.m)
+void KTInstallHidden(void);
+BOOL KTHiddenBy(int64_t log, int64_t *who);   // is it kept for that reason, and who hid it (0 = not known); any thread
+void KTForgetHidden(NSArray<NSNumber *> *logs);
+NSUInteger KTHiddenCount(void);
+void KTHiddenReload(void);
+BOOL KTHiddenRewrite(void);
+NSData *KTHiddenOut(void);
+BOOL KTHiddenIn(NSData *d);
+void KTShowPerson(UIView *from, int64_t user, NSString *says);   // main thread: `says` with the name for %@, and a way to the profile
+NSString *KTPersonIn(id chat, int64_t user);   // main thread; nil = not known
 int KTHook(const char *cls, const char *sel, IMP now, void **old);   // 1 = done; only when the class has the method itself
 BOOL KTHistoryStopped(void);         // it died while decoding, so it stays off until asked again
 void KTHistoryAgain(void);
@@ -199,6 +212,9 @@ UIViewController *KTMakeTabSettings(void);
 void KTTabsChanged(void);
 void KTFullCounts(UITableViewCell *cell);
 void KTSetReaders(UITableViewCell *cell, int64_t log, int64_t author);
+void KTInstallJoined(void);
+void KTInstallBlank(void);
+NSCharacterSet *KTBlanks(void);      // blanks, and what is put around them
 void KTSetJoined(UITableViewCell *cell, int64_t log);
 NSArray<NSArray *> *KTHistory(void *msg);
 void KTEdited(void *msg, NSString *now);   // before the text of a message changes, any thread

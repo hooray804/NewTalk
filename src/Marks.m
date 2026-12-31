@@ -3,7 +3,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
 
-// Shows "삭제됨" next to messages that were deleted for everyone but kept here, and "수정 전" next to edited ones. Only message numbers are stored, never text or names.
+// Shows "삭제됨" next to messages that were deleted for everyone but kept here, "가려짐" next to those the host hid, and "수정 전" next to edited ones. Only message numbers are stored, never text or names.
 #import "KT.h"
 #import <dlfcn.h>
 #import <fcntl.h>
@@ -31,7 +31,7 @@ static void load(void) {
     NSString *f = [KTFolder() stringByAppendingPathComponent:kIDs]; if (![NSFileManager.defaultManager fileExistsAtPath:f]) [NSFileManager.defaultManager createFileAtPath:f contents:nil attributes:@{NSFileProtectionKey: NSFileProtectionNone}];
     if (!gIDs) gIDs = [NSMutableSet set]; @synchronized (gIDs) { gBlind = YES; BOOL more = gIDs.count > 0; struct stat s; if (see() && (more || (!KTEncrypting() && !stat(f.fileSystemRepresentation, &s) && s.st_size % 8))) rewrite(); else openFile(); }   // more: came in before it could be read. A cut-off last entry is dropped
 }
-void KTMarksReload(void) { load(); KTRefreshMarks(); }
+void KTMarksReload(void) { KTHiddenReload(); load(); KTRefreshMarks(); }
 BOOL KTMarksRewrite(void) { @synchronized (gIDs) { return rewrite(); } }
 
 // ChatMessage.record is a Swift existential whose first word is the record object. Compare its class before reading anything from it.
@@ -53,6 +53,7 @@ static int64_t logID(void *msg, int64_t *author) {   // 0 = not a message the se
     return 0;
 }
 int64_t KTLogID(void *msg) { int64_t a; return logID(msg, &a); }
+int64_t KTAuthorOf(void *msg) { int64_t a = 0; logID(msg, &a); return a; }
 BOOL KTIsGone(int64_t l) { if (l <= 0) return NO; @synchronized (gIDs) { return [gIDs containsObject:@(l)]; } }
 // 1 = my own message, 0 = somebody else's, -1 = not known.
 int KTIsMe(int64_t user) {
@@ -79,8 +80,8 @@ static UIColor *timeColor(UIView *v) {
 int64_t KTLogOf(UITableViewCell *c) { return [objc_getAssociatedObject(c, kLog) longLongValue]; }
 static void mark(UITableViewCell *cell) {
     KTPickLine(cell, KTLogOf(cell));
-    NSNumber *l = objc_getAssociatedObject(cell, kLog); NSArray *edits = KTOn(KTShowEdits) ? objc_getAssociatedObject(cell, kEdits) : nil; BOOL gone = NO;
-    if (l && KTOn(KTMark)) @synchronized (gIDs) { gone = [gIDs containsObject:l]; }
+    NSNumber *l = objc_getAssociatedObject(cell, kLog); NSArray *edits = KTOn(KTShowEdits) ? objc_getAssociatedObject(cell, kEdits) : nil; int64_t by = 0; BOOL gone = l && KTIsGone(l.longLongValue), hid = gone && KTHiddenBy(l.longLongValue, &by);
+    gone = gone && (KTOn(KTMark) || (hid && KTOn(KTKeepHidden)));
     [(UIView *)objc_getAssociatedObject(cell, kBadge) removeFromSuperview]; objc_setAssociatedObject(cell, kBadge, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!gone && !edits.count) return;
     // Rows without a bubble status (the app's own "삭제된 메시지입니다") already say it, so they get no mark.
@@ -90,18 +91,18 @@ static void mark(UITableViewCell *cell) {
     UIColor *color = timeColor(stack) ?: UIColor.secondaryLabelColor; UIFont *font = [UIFont systemFontOfSize:10 weight:UIFontWeightMedium];
     UIStackView *b = [UIStackView new]; b.axis = UILayoutConstraintAxisVertical; b.alignment = mine ? UIStackViewAlignmentTrailing : UIStackViewAlignmentLeading;
     b.translatesAutoresizingMaskIntoConstraints = NO; [in addSubview:b]; objc_setAssociatedObject(cell, kBadge, b, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (gone) { UILabel *t = [UILabel new]; t.text = @"삭제됨"; t.font = font; t.textColor = color; [b addArrangedSubview:t]; }
-    if (edits.count) {
-        KTEditButton *t = [KTEditButton buttonWithType:UIButtonTypeCustom]; __weak UIView *w = in;
-        [t setAttributedTitle:[[NSAttributedString alloc] initWithString:@"수정 전" attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: color, NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)}] forState:UIControlStateNormal];
-        [t.heightAnchor constraintEqualToConstant:ceil(font.lineHeight)].active = YES; t.accessibilityLabel = @"수정 전 내용 보기";
-        [t addAction:[UIAction actionWithHandler:^(UIAction *a) { if (w) KTShowHistory(w, edits); }] forControlEvents:UIControlEventTouchUpInside]; [b addArrangedSubview:t];
-    }
+    void (^link)(NSString *, NSString *, void (^)(UIView *)) = ^(NSString *t, NSString *says, void (^f)(UIView *)) {
+        KTEditButton *x = [KTEditButton buttonWithType:UIButtonTypeCustom]; __weak UIView *w = in; x.accessibilityLabel = says; [x.heightAnchor constraintEqualToConstant:ceil(font.lineHeight)].active = YES;
+        [x setAttributedTitle:[[NSAttributedString alloc] initWithString:t attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: color, NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)}] forState:UIControlStateNormal];
+        [x addAction:[UIAction actionWithHandler:^(UIAction *a) { if (w) f(w); }] forControlEvents:UIControlEventTouchUpInside]; [b addArrangedSubview:x]; };
+    if (hid && gone && by > 0) link(@"가려짐", @"가린 사람 보기", ^(UIView *v) { KTShowPerson(v, by, @"%@님이 가린 메시지입니다"); });
+    else if (gone) { UILabel *t = [UILabel new]; t.text = hid ? @"가려짐" : @"삭제됨"; t.font = font; t.textColor = color; [b addArrangedSubview:t]; }
+    if (edits.count) link(@"수정 전", @"수정 전 내용 보기", ^(UIView *v) { KTShowHistory(v, edits); });
     // Beside the bubble, right above the time and unread count.
     [NSLayoutConstraint activateConstraints:@[[b.bottomAnchor constraintEqualToAnchor:stack.topAnchor], mine ? [b.trailingAnchor constraintEqualToAnchor:stack.trailingAnchor] : [b.leadingAnchor constraintEqualToAnchor:stack.leadingAnchor]]];
 }
 void KTRefreshMarks(void) { for (UITableViewCell *c in gCells) if (c.window) mark(c); }
-static void onDeleted(int64_t log) {   // any thread, called from the patched deletion code
+void KTKeepGone(int64_t log) {
     @autoreleasepool {
         if (log <= 0) return;
         @synchronized (gIDs) {
@@ -139,18 +140,18 @@ BOOL KTForgetGone(NSArray<NSNumber *> *logs) {   // any thread
     @synchronized (gIDs) {
         see(); NSUInteger was = gIDs.count; for (NSNumber *n in logs) [gIDs removeObject:n]; if (gIDs.count == was) return NO;
         BOOL ok = rewrite();
-        KTLog(@"MARK forgotten=%lu left=%lu saved=%d", (unsigned long)(was - gIDs.count), (unsigned long)gIDs.count, ok);
+        KTForgetHidden(logs); KTLog(@"MARK forgotten=%lu left=%lu saved=%d", (unsigned long)(was - gIDs.count), (unsigned long)gIDs.count, ok);
     }
     dispatch_async(dispatch_get_main_queue(), ^{ KTRefreshMarks(); KTGoneChanged(); }); return YES;
 }
 NSUInteger KTMarkCount(void) { @synchronized (gIDs) { return gIDs.count; } }
 void KTInstallMarks(void) {
-    load(); gCells = [NSHashTable weakObjectsHashTable];
+    load(); KTInstallHidden(); gCells = [NSHashTable weakObjectsHashTable];
     Class k = objc_getClass("_TtC9KakaoTalk27ChattingTableViewController"); unsigned n = 0; Method *ms = k ? class_copyMethodList(k, &n) : NULL; int ok = 0;
     for (unsigned i = 0; i < n; i++) {
         if (method_getName(ms[i]) == @selector(tableView:cellForRowAtIndexPath:)) { o_cell = (void *)method_setImplementation(ms[i], (IMP)n_cell); ok++; }
         if (method_getName(ms[i]) == @selector(tableView:willDisplayCell:forRowAtIndexPath:)) { o_show = (void *)method_setImplementation(ms[i], (IMP)n_show); ok++; }
     }
-    free(ms); KTSetCallback(KTSiteDeleted, (void *)onDeleted); KTSetCallback(KTSiteRow, (void *)onRow);
+    free(ms); KTSetCallback(KTSiteRow, (void *)onRow);
     KTLog(@"MARK installed %d/2 ids=%lu file=%d", ok, (unsigned long)gIDs.count, gFile >= 0);
 }

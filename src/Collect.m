@@ -3,7 +3,7 @@
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
 
-// "삭제된 메시지 모아보기": the messages kept here although they were deleted for everyone, of all rooms on one screen; a tap opens the room at that message.
+// "삭제된 메시지 모아보기" and "가려진 메시지 모아보기": the messages kept here although they were deleted for everyone, or hidden by the host, of all rooms on one screen, with a search; a tap opens the room at that message.
 // Only their numbers are stored by the tweak. The app itself finds them in its store and decodes them, as it does to show a room; nothing of it is kept or logged.
 #import "Page.h"
 #import "Offsets.h"
@@ -15,13 +15,21 @@ typedef void (*FilterFn)(__attribute__((swift_indirect_result)) void *out, uint6
 typedef void *(*FetchFn)(void *filter, const void *record, __attribute__((swift_context)) const void *cls) __attribute__((swiftcall));
 static id get(id o, const char *s) { SEL q = sel_registerName(s); return [o respondsToSelector:q] ? ((id (*)(id, SEL))objc_msgSend)(o, q) : nil; }
 static NSString *probeFile(void) { return [KTFolder() stringByAppendingPathComponent:@"collect-probe"]; }
+int64_t KTChatOf(void *m) {
+    Ivar r = class_getInstanceVariable(objc_getClass("_TtC11TalkAppBase11ChatMessage"), "record"); if (KTLogID(m) <= 0 || !r) return 0; char *o = *(char **)((char *)m + ivar_getOffset(r));
+    Ivar i = class_getInstanceVariable(object_getClass((__bridge id)(void *)o), "chatID"); char *p = i ? o + ivar_getOffset(i) : NULL; return p && !p[8] ? *(int64_t *)p : 0;
+}
+static BOOL covered(id m) {   // hidden after all, by the host or by law: only the notice is left of it
+    static Class k[2]; static dispatch_once_t o; dispatch_once(&o, ^{ k[0] = objc_getClass("_TtC11TalkAppBase24OpenChatRewrittenMessage"); k[1] = objc_getClass("_TtC11TalkAppBase27OpenChatIllegalBlindMessage"); });
+    return (k[0] && [m isKindOfClass:k[0]]) || (k[1] && [m isKindOfClass:k[1]]);
+}
 KTGoneItem *KTFacts(void *m) {   // m: a TalkAppBase.ChatMessage
     KTGoneItem *g = [KTGoneItem new]; g.log = KTLogID(m); Ivar r = class_getInstanceVariable(objc_getClass("_TtC11TalkAppBase11ChatMessage"), "record"); if (g.log <= 0 || !r) return nil;   // a known kind of record from here on
     char *o = *(char **)((char *)m + ivar_getOffset(r)); Class c = object_getClass((__bridge id)(void *)o); char *(^at)(const char *) = ^char *(const char *n) { Ivar i = class_getInstanceVariable(c, n); return i ? o + ivar_getOffset(i) : NULL; };
     char *p = at("chatID"); if (p && !p[8]) g.room = *(int64_t *)p; p = at("userID"); if (p && !p[8]) g.author = *(int64_t *)p; p = at("type"); if (p && !p[4]) g.type = *(int32_t *)p; p = at("sentAt"); if (p && !p[8]) g.at = [NSDate dateWithTimeIntervalSinceReferenceDate:*(double *)p];
     NSString *t = get((__bridge id)m, "messageTextForTransmission"); g.text = [t isKindOfClass:NSString.class] ? t : nil;
     BOOL (^none)(const char *) = ^BOOL(const char *n) { uint64_t *s = (uint64_t *)at(n); return s && (!s[1] || s[1] == 0xE000000000000000); };   // String?: nil or ""
-    g.hollow = !g.text.length && ((g.type & 0x3FFF) == 1 || (none("message") && none("attachment"))); return g.room ? g : nil;
+    g.hollow = covered((__bridge id)m) || (!g.text.length && ((g.type & 0x3FFF) == 1 || (none("message") && none("attachment")))); return g.room ? g : nil;
 }
 void KTEachMessage(NSString *where, BOOL open, void (^f)(void *)) {   // main thread. As at 0x5c18e8: ChatMessage.fetch(a filter on the kind of record) (26.11.2)
     uintptr_t h = (uintptr_t)KTAppHeader(); const void *cls = ((const void *(*)(long))(h + OFF_MESSAGE_CLASS))(0), *rec = ((const void *(*)(long))(h + (open ? OFF_RECORD_OPEN : OFF_RECORD)))(0), *table = *(const void **)(h + OFF_RECORD_TABLE); if (!cls || !rec || !table) return;
@@ -31,8 +39,8 @@ void KTEachMessage(NSString *where, BOOL open, void (^f)(void *)) {   // main th
     ((void (*)(void *))dlsym(RTLD_DEFAULT, "swift_bridgeObjectRelease"))(a);
 }
 static void fetch(NSString *where, BOOL open, NSMutableDictionary<NSNumber *, KTGoneItem *> *into) { KTEachMessage(where, open, ^(void *m) { KTGoneItem *g = KTFacts(m); if (g) into[@(g.log)] = g; }); }
-static NSArray<KTGoneItem *> *items(NSUInteger most, NSUInteger *total, NSUInteger *missing) {   // the newest ones; nil = it died here before
-    NSData *d = KTGoneOut(); const int64_t *v = d.bytes; NSUInteger n = d.length / 8; NSMutableArray<NSNumber *> *ids = [NSMutableArray arrayWithCapacity:n]; for (NSUInteger i = 0; i < n; i++) [ids addObject:@(v[i])];
+static NSArray<KTGoneItem *> *items(BOOL hidden, NSUInteger most, NSUInteger *total, NSUInteger *missing) {   // the newest ones; nil = it died here before
+    NSData *d = KTGoneOut(); const int64_t *v = d.bytes; NSUInteger n = d.length / 8; int64_t who; NSMutableArray<NSNumber *> *ids = [NSMutableArray array]; for (NSUInteger i = 0; i < n; i++) if (KTHiddenBy(v[i], &who) == hidden) [ids addObject:@(v[i])]; n = ids.count;
     [ids sortUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) { return [b compare:a]; }]; *total = n; *missing = 0; if (!n) return @[]; if (!KTSitesReady() || [NSFileManager.defaultManager fileExistsAtPath:probeFile()]) return nil;
     [KT_VERSION writeToFile:probeFile() atomically:NO encoding:NSUTF8StringEncoding error:nil]; NSMutableDictionary *found = [NSMutableDictionary dictionary]; NSArray *use = ids.count > most ? [ids subarrayWithRange:NSMakeRange(0, most)] : ids;
     for (NSUInteger i = 0; i < use.count; i += 100) { NSArray *part = [use subarrayWithRange:NSMakeRange(i, MIN(100, use.count - i))]; NSString *where = [NSString stringWithFormat:@"serverLogId IN (%@)", [part componentsJoinedByString:@", "]]; NSUInteger was = found.count; fetch(where, NO, found); if (found.count - was < part.count) fetch(where, YES, found); }
@@ -73,22 +81,50 @@ static void go(KTPage *p, KTGoneItem *g) {
     UIViewController *root = p.view.window.rootViewController; void (^move)(void) = ^{ if (!KTOpenAt(g.room, g.log)) KTSay(@"채팅방을 찾을 수 없습니다"); };
     if (root.presentedViewController) [root dismissViewControllerAnimated:YES completion:move]; else move();
 }
-UIViewController *KTMakeCollect(void) {
-    __block NSUInteger most = 200; __block BOOL stopped = NO;
-    return [KTPage title:@"삭제된 메시지" build:^NSArray<KTSection *> *{
-        NSUInteger total, missing; NSArray<KTGoneItem *> *all = items(most, &total, &missing); NSMutableArray<KTSection *> *o = [NSMutableArray array]; stopped = !all;
-        if (stopped) { if (!KTSitesReady()) return @[KTGroup(nil, @[KTRow(@"표시할 수 없습니다", @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않았습니다")], nil)]; KTItem *i = KTRow(@"다시 시도", @"이전 불러오기 중 앱이 종료되어 일시 중지되었습니다"); i.tap = ^(KTPage *p) { unlink(probeFile().fileSystemRepresentation); [p again]; }; return @[KTGroup(nil, @[i], nil)]; }
-        if (!all.count) return @[KTGroup(nil, @[KTRow(@"표시할 메시지가 없습니다", @"상대방이 모두에게서 삭제한 메시지가 이곳에 표시됩니다")], missing ? [NSString stringWithFormat:@"%lu건은 카카오톡에 내용이 남아 있지 않습니다.", (unsigned long)missing] : nil)];
-        static NSDateFormatter *f; if (!f) { f = [NSDateFormatter new]; f.dateStyle = NSDateFormatterMediumStyle; f.timeStyle = NSDateFormatterShortStyle; f.doesRelativeDateFormatting = YES; }
-        NSMutableArray<NSNumber *> *rooms = [NSMutableArray array]; NSMutableDictionary<NSNumber *, NSMutableArray *> *by = [NSMutableDictionary dictionary]; NSMutableDictionary *chats = [NSMutableDictionary dictionary];
-        for (KTGoneItem *g in all) {
-            NSNumber *r = @(g.room); if (!by[r]) { by[r] = [NSMutableArray array]; [rooms addObject:r]; chats[r] = KTChatWith(g.room); } NSString *k = kind(g.type), *t = [g.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]; if (t.length > 300) t = [[t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:300].location] stringByAppendingString:@"…"];
-            KTItem *i = KTRow(t.length ? t : k, [NSString stringWithFormat:@"%@ · %@%@", KTNameOf(chats[r], g.author), g.at ? [f stringFromDate:g.at] : @"시간 알 수 없음", t.length && ![k isEqual:@"메시지"] ? [@" · " stringByAppendingString:k] : @""]); i.opens = YES; i.tap = ^(KTPage *p) { go(p, g); }; [by[r] addObject:i];
-        }
-        for (NSNumber *r in rooms) { NSString *t = get(chats[r], "displayTitle"); [o addObject:KTGroup([t isKindOfClass:NSString.class] && t.length ? t : @"나간 채팅방", by[r], nil)]; }
+// What was found out about rooms and people, for as long as one list is shown: a room can have many messages here.
+@interface KTNames : NSObject @property (nonatomic) NSMutableDictionary *kept; @end
+@implementation KTNames
+- (instancetype)init { if ((self = [super init])) _kept = [NSMutableDictionary dictionary]; return self; }
+- (id)get:(id)key make:(id (^)(void))f { id o = _kept[key]; if (!o) _kept[key] = o = f() ?: NSNull.null; return o == NSNull.null ? nil : o; }
+- (id)chat:(int64_t)room { return [self get:@(room) make:^{ return KTChatWith(room); }]; }
+- (NSString *)room:(int64_t)room { return [self get:[NSString stringWithFormat:@"t%lld", room] make:^{ NSString *t = get([self chat:room], "displayTitle"); return [t isKindOfClass:NSString.class] && t.length ? t : @"나간 채팅방"; }]; }
+- (NSString *)person:(int64_t)user in:(int64_t)room { return [self get:[NSString stringWithFormat:@"%lld %lld", room, user] make:^{ return KTNameOf([self chat:room], user); }]; }
+- (NSString *)hider:(int64_t)user in:(int64_t)room { return [self get:[NSString stringWithFormat:@"h%lld %lld", room, user] make:^{ return KTPersonIn([self chat:room], user); }]; }
+@end
+static NSString *shown(NSString *t, NSArray<NSString *> *terms) {   // at most 300 characters, those around the first word that was searched for
+    NSUInteger from = 0; for (NSString *q in terms) { NSRange r = q.length ? [t rangeOfString:q options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch] : NSMakeRange(NSNotFound, 0); if (r.location == NSNotFound) continue; if (r.location > 60) from = [t rangeOfComposedCharacterSequenceAtIndex:r.location - 30].location; break; }
+    if (from) t = [@"…" stringByAppendingString:[t substringFromIndex:from]]; return t.length > 300 ? [[t substringToIndex:[t rangeOfComposedCharacterSequenceAtIndex:300].location] stringByAppendingString:@"…"] : t;
+}
+static NSMutableArray<KTSection *> *listed(NSArray<KTGoneItem *> *all, NSArray<NSString *> *terms, KTNames *names) {   // under the names of their rooms. terms: only those that match, nil = all
+    static NSDateFormatter *f; if (!f) { f = [NSDateFormatter new]; f.dateStyle = NSDateFormatterMediumStyle; f.timeStyle = NSDateFormatterShortStyle; f.doesRelativeDateFormatting = YES; }
+    NSMutableArray<NSNumber *> *rooms = [NSMutableArray array]; NSMutableDictionary<NSNumber *, NSMutableArray *> *by = [NSMutableDictionary dictionary]; NSMutableArray<KTSection *> *o = [NSMutableArray array];
+    for (KTGoneItem *g in all) {
+        int64_t who = 0; BOOL hid = KTHiddenBy(g.log, &who); NSString *k = kind(g.type), *name = [names person:g.author in:g.room], *t = [g.text stringByTrimmingCharactersInSet:KTBlanks()], *hider = hid && who > 0 ? [names hider:who in:g.room] : nil;
+        if (g.text.length && !t.length && [k isEqual:@"메시지"]) k = @"공백 메시지"; NSString *why = !hid ? @"" : hider ? [NSString stringWithFormat:@" · %@님이 가림", hider] : @" · 가려짐"; if (terms && !KTMatches([@[[names room:g.room], name, k, why, t ?: @""] componentsJoinedByString:@"\n"], terms)) continue;
+        KTItem *i = KTRow(t.length ? shown(t, terms) : k, [NSString stringWithFormat:@"%@ · %@%@%@", name, g.at ? [f stringFromDate:g.at] : @"시간 알 수 없음", t.length && ![k isEqual:@"메시지"] ? [@" · " stringByAppendingString:k] : @"", why]); i.opens = YES; i.tap = ^(KTPage *p) { go(p, g); };
+        NSNumber *r = @(g.room); if (!by[r]) { by[r] = [NSMutableArray array]; [rooms addObject:r]; } [by[r] addObject:i];
+    }
+    for (NSNumber *r in rooms) [o addObject:KTGroup([names room:r.longLongValue], by[r], nil)]; return o;
+}
+static NSArray<KTSection *> *halted(void) {
+    if (!KTSitesReady()) return @[KTGroup(nil, @[KTRow(@"표시할 수 없습니다", @"카카오톡 버전이 호환되지 않거나 실행 파일이 패치되지 않았습니다")], nil)];
+    KTItem *i = KTRow(@"다시 시도", @"이전 불러오기 중 앱이 종료되어 일시 중지되었습니다"); i.tap = ^(KTPage *p) { unlink(probeFile().fileSystemRepresentation); [p again]; }; return @[KTGroup(nil, @[i], nil)];
+}
+UIViewController *KTMakeCollect(BOOL hidden) {
+    __block NSUInteger most = 200; __block NSArray<KTGoneItem *> *known; __block KTNames *names;   // for the search: all of them, read once
+    KTPage *page = [KTPage title:hidden ? @"가려진 메시지" : @"삭제된 메시지" build:^NSArray<KTSection *> *{
+        known = nil; names = [KTNames new]; NSUInteger total, missing; NSArray<KTGoneItem *> *all = items(hidden, most, &total, &missing); if (!all) return halted();
+        if (!all.count) return @[KTGroup(nil, @[KTRow(@"표시할 메시지가 없습니다", hidden ? @"방장이나 부방장이 가린 메시지가 이곳에 표시됩니다" : @"상대방이 모두에게서 삭제한 메시지가 이곳에 표시됩니다")], missing ? [NSString stringWithFormat:@"%lu건은 카카오톡에 내용이 남아 있지 않습니다.", (unsigned long)missing] : nil)];
+        NSMutableArray<KTSection *> *o = listed(all, nil, names);
         if (total > most) { KTItem *i = KTRow(@"더 보기", [NSString stringWithFormat:@"전체 %lu건 중 최근 %lu건을 표시하고 있습니다", (unsigned long)total, (unsigned long)most]); i.tap = ^(KTPage *p) { most += 500; [p again]; }; [o addObject:KTGroup(nil, @[i], nil)]; }
         o.lastObject.footer = missing ? [NSString stringWithFormat:@"%lu건은 카카오톡에 내용이 남아 있지 않습니다. 채팅방을 나갔거나 대화를 삭제한 경우 표시되지 않습니다.", (unsigned long)missing] : @"메시지를 누르면 해당 채팅방 위치로 이동합니다."; return o;
     }];
+    page.seek = @"내용, 이름, 채팅방 검색";
+    page.hunt = ^NSArray<KTSection *> *(NSArray<NSString *> *terms) {
+        NSUInteger total, missing; if (!known) known = items(hidden, NSUIntegerMax, &total, &missing); if (!known) return halted(); if (!names) names = [KTNames new];
+        NSArray *o = listed(known, terms, names); return o.count ? o : @[KTGroup(nil, @[KTRow(@"검색 결과가 없습니다", @"다른 검색어로 다시 시도해 주세요")], nil)];
+    };
+    return page;
 }
 // "내 기기에서만 삭제" empties the text and the attachment of the message, or removes its record. A message kept by the tweak is forgotten with it. (When the
 // other side deletes one, none of this runs: that is what is held back.)

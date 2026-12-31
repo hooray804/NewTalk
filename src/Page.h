@@ -31,6 +31,7 @@ typedef enum { KTPlain, KTGood, KTWarn, KTUnknown } KTState;
 @property (nonatomic) BOOL inner;                         // one of them
 @property (nonatomic) BOOL needsSites;                     // of no use when the app is another version
 @end
+BOOL KTMatches(NSString *in, NSArray<NSString *> *terms);
 KTItem *KTRow(NSString *title, NSString *note);
 KTItem *KTSwitch(KTFeature f, NSString *title, NSString *note);
 KTItem *KTLink(NSString *icon, UIColor *color, NSString *title, NSString *note, UIViewController *(^open)(void));
@@ -42,6 +43,7 @@ KTSection *KTGroup(NSString *header, NSArray<KTItem *> *items, NSString *footer)
 + (instancetype)title:(NSString *)t build:(NSArray<KTSection *> *(^)(void))build;
 @property (nonatomic, copy) void (^refresh)(KTPage *page);   // pulled down
 @property (nonatomic, copy) NSArray<KTPage *> *(^within)(void); // gives the page a search field over the rows of these pages
+@property (nonatomic, copy) NSArray<KTSection *> *(^hunt)(NSArray<NSString *> *terms);   // instead of within: a search of the page's own
 @property (nonatomic, copy) NSString *seek;                // what the search field says while empty
 @property (nonatomic, readonly) NSArray<KTSection *> *groups;
 - (void)again;

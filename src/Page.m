@@ -19,12 +19,12 @@ void KTPaint(UITableViewCell *c) {
 }
 void KTPaintList(UITableView *t) { t.backgroundColor = raised(UIColor.systemGroupedBackgroundColor); }
 static UIImage *tile(NSString *name, UIColor *color) {   // a white symbol on a colored tile, as in iOS settings
-    static NSCache *c; if (!c) c = [NSCache new]; UIImage *m = [c objectForKey:name]; if (m) return m;
+    static NSCache *c; if (!c) c = [NSCache new]; NSArray *key = @[name, color ?: NSNull.null]; UIImage *m = [c objectForKey:key]; if (m) return m;
     UIImage *s = [[UIImage systemImageNamed:name withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightMedium]] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal]; CGRect r = CGRectMake(0, 0, 30, 30);
     m = [[[UIGraphicsImageRenderer alloc] initWithBounds:r] imageWithActions:^(UIGraphicsImageRendererContext *x) { [color setFill]; [[UIBezierPath bezierPathWithRoundedRect:r cornerRadius:7] fill]; CGSize z = s.size; [s drawAtPoint:CGPointMake((30 - z.width) / 2, (30 - z.height) / 2)]; }];
-    m = [m imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal]; [c setObject:m forKey:name]; return m;
+    m = [m imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal]; [c setObject:m forKey:key]; return m;
 }
-static BOOL matches(NSString *in, NSArray<NSString *> *terms) {
+BOOL KTMatches(NSString *in, NSArray<NSString *> *terms) {   // all of them, whatever the case and the spaces
     NSString *h = [in stringByReplacingOccurrencesOfString:@" " withString:@""]; for (NSString *t in terms) if (t.length && [h rangeOfString:t options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location == NSNotFound) return NO; return YES;
 }
 // Bars from one color, the highest in full strength and with its number; the others step back.
@@ -42,21 +42,25 @@ static BOOL matches(NSString *in, NSArray<NSString *> *terms) {
     if (top > 0) say([NSNumberFormatter localizedStringFromNumber:_bars[high] numberStyle:NSNumberFormatterDecimalStyle], high * w + w / 2, base - room - 16, UIColor.labelColor);
 }
 @end
+static void point(UITableViewCell *c, BOOL out) { c.accessoryView.subviews.firstObject.transform = out ? CGAffineTransformMakeRotation(M_PI) : CGAffineTransformIdentity; c.accessibilityValue = out ? @"펼쳐짐" : @"접힘"; }   // the arrow of a row that folds out
 @interface KTPage () <UISearchResultsUpdating> @end
 @implementation KTPage { NSArray<KTSection *> *(^_build)(void); NSArray<KTSection *> *_s; NSTimer *_timer; NSMutableSet<NSString *> *_out; }   // _out: the rows that are folded out, by title
 - (NSArray<KTSection *> *)groups { return _build(); }
 - (NSString *)asked { return [self.navigationItem.searchController.searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]; }
-- (void)fold:(KTItem *)i at:(NSInteger)s {
-    if (!_out) _out = [NSMutableSet set]; if ([_out containsObject:i.title]) [_out removeObject:i.title]; else [_out addObject:i.title]; NSArray<KTSection *> *was = _s; _s = [self now]; BOOL same = was.count == _s.count;
-    for (NSInteger n = 0; same && n < (NSInteger)_s.count; n++) if (n != s && was[n].items.count != _s[n].items.count) same = NO; if (same) [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:s] withRowAnimation:UITableViewRowAnimationFade]; else [self.tableView reloadData];
+- (void)fold:(KTItem *)i at:(NSIndexPath *)p {   // only the rows below it come or go, the others stay as they are and make room
+    if (!_out) _out = [NSMutableSet set]; BOOL out = ![_out containsObject:i.title]; if (out) [_out addObject:i.title]; else [_out removeObject:i.title]; NSArray<KTSection *> *was = _s; _s = [self now]; BOOL same = was.count == _s.count;
+    for (NSInteger n = 0; same && n < (NSInteger)_s.count; n++) if (n != p.section && was[n].items.count != _s[n].items.count) same = NO; NSInteger more = same ? (NSInteger)_s[p.section].items.count - (NSInteger)was[p.section].items.count : 0;
+    if (out ? more <= 0 : more >= 0) { [self.tableView reloadData]; return; } NSMutableArray *rows = [NSMutableArray array]; for (NSInteger n = 1; n <= labs(more); n++) [rows addObject:[NSIndexPath indexPathForRow:p.row + n inSection:p.section]];
+    UITableViewCell *c = [self.tableView cellForRowAtIndexPath:p]; [UIView animateWithDuration:.3 animations:^{ point(c, out); }];
+    [self.tableView performBatchUpdates:^{ if (out) [self.tableView insertRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationTop]; else [self.tableView deleteRowsAtIndexPaths:rows withRowAnimation:UITableViewRowAnimationTop]; } completion:nil];
 }
 - (NSArray<KTSection *> *)now {   // the rows to show, with those that are folded out
-    NSArray<KTSection *> *all = self.within ? [self find] : _build(); if (!_out.count) return all; NSMutableArray *o = [NSMutableArray array];
+    NSArray<KTSection *> *all = self.within || self.hunt ? [self find] : _build(); if (!_out.count) return all; NSMutableArray *o = [NSMutableArray array];
     for (KTSection *s in all) { NSMutableArray *a = [NSMutableArray array]; for (KTItem *i in s.items) { [a addObject:i]; if (i.inside && [_out containsObject:i.title]) for (KTItem *x in i.inside()) { x.inner = YES; [a addObject:x]; } } [o addObject:KTGroup(s.header, a, s.footer)]; } return o;
 }
 - (NSArray<KTSection *> *)find {   // what is shown now: the page, or the rows that match, under the names of their pages. They work there as well
-    NSString *q = self.asked; if (!q.length) return _build(); NSArray *terms = [q componentsSeparatedByString:@" "]; NSMutableArray *o = [NSMutableArray array];
-    for (KTPage *p in self.within()) { NSMutableArray *hit = [NSMutableArray array]; for (KTSection *s in p.groups) for (KTItem *i in s.items) if (matches([@[p.title ?: @"", s.header ?: @"", i.title ?: @"", i.note ?: @"", i.words ?: @""] componentsJoinedByString:@"\n"], terms)) [hit addObject:i]; if (hit.count) [o addObject:KTGroup(p.title, hit, nil)]; }
+    NSString *q = self.asked; if (!q.length) return _build(); NSArray *terms = [q componentsSeparatedByString:@" "]; NSMutableArray *o = [NSMutableArray array]; if (self.hunt) return self.hunt(terms);
+    for (KTPage *p in self.within()) { NSMutableArray *hit = [NSMutableArray array]; for (KTSection *s in p.groups) for (KTItem *i in s.items) if (KTMatches([@[p.title ?: @"", s.header ?: @"", i.title ?: @"", i.note ?: @"", i.words ?: @""] componentsJoinedByString:@"\n"], terms)) [hit addObject:i]; if (hit.count) [o addObject:KTGroup(p.title, hit, nil)]; }
     return o.count ? o : @[KTGroup(nil, @[KTRow(@"검색 결과가 없습니다", @"다른 검색어로 다시 시도해 주세요")], nil)];
 }
 - (void)updateSearchResultsForSearchController:(UISearchController *)c { [self again]; }
@@ -64,7 +68,7 @@ static BOOL matches(NSString *in, NSArray<NSString *> *terms) {
 - (void)viewDidLoad {
     [super viewDidLoad]; KTPaintList(self.tableView);   // the rows are made in viewWillAppear:
     if (self.navigationController.viewControllers.firstObject == self) self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
-    if (self.within) {
+    if (self.within || self.hunt) {
         UISearchController *c = [[UISearchController alloc] initWithSearchResultsController:nil]; c.searchResultsUpdater = self; c.obscuresBackgroundDuringPresentation = NO; c.searchBar.placeholder = self.seek ?: @"설정 검색"; self.navigationItem.searchController = c; self.navigationItem.hidesSearchBarWhenScrolling = NO; self.definesPresentationContext = YES;
         self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     }
@@ -102,13 +106,13 @@ static BOOL matches(NSString *in, NSArray<NSString *> *terms) {
         [s addAction:[UIAction actionWithHandler:^(UIAction *a) { UISwitch *x = a.sender; BOOL on = x.on; if (i.warning && on != i.warnsOff) { [x setOn:!on animated:YES]; NSString *b = on ? @"켜기" : @"끄기"; [w ask:[NSString stringWithFormat:@"'%@' %@ 전 확인", i.title, b] note:i.warning button:b then:^{ if (i.feature >= 0) KTSetOn((KTFeature)i.feature, on); if (i.flip) i.flip(on); [w again]; }]; return; }
             if (i.feature >= 0) KTSetOn((KTFeature)i.feature, on); if (i.flip) i.flip(on); if (i.isOn) [w again]; }] forControlEvents:UIControlEventValueChanged];
     }
-    if (i.inside) { BOOL out = [_out containsObject:i.title]; UIImageView *v = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:out ? @"chevron.up" : @"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]]]; v.tintColor = UIColor.tertiaryLabelColor; c.accessoryView = v; c.accessibilityValue = out ? @"펼쳐짐" : @"접힘"; }
+    if (i.inside) { UIImageView *v = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]]]; v.tintColor = UIColor.tertiaryLabelColor; c.accessoryView = [[UIView alloc] initWithFrame:v.bounds]; [c.accessoryView addSubview:v]; point(c, [_out containsObject:i.title]); }
     if (i.inner) { NSDirectionalEdgeInsets m = k.directionalLayoutMargins; m.leading += 16; k.directionalLayoutMargins = m; }
     if (i.picked) c.accessoryType = UITableViewCellAccessoryCheckmark;
     if (i.open || i.opens) c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     c.contentConfiguration = k; KTPaint(c); return c;
 }
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p { [t deselectRowAtIndexPath:p animated:YES]; KTItem *i = [self at:p]; if (i.open) [self.navigationController pushViewController:i.open() animated:YES]; else if (i.inside) [self fold:i at:p.section]; else if (i.tap) i.tap(self); }
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p { [t deselectRowAtIndexPath:p animated:YES]; KTItem *i = [self at:p]; if (i.open) [self.navigationController pushViewController:i.open() animated:YES]; else if (i.inside) [self fold:i at:p]; else if (i.tap) i.tap(self); }
 - (void)ask:(NSString *)t note:(NSString *)n button:(NSString *)b then:(void (^)(void))f {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:t message:n preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"취소" style:UIAlertActionStyleCancel handler:nil]]; [a addAction:[UIAlertAction actionWithTitle:b style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { f(); }]]; [self presentViewController:a animated:YES completion:nil];
