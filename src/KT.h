@@ -9,7 +9,7 @@
 void KTLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1,2);
 NSString *KTClass(id o);
 void KTDropLogs(void);
-#define KT_VERSION @"1.1"
+#define KT_VERSION @"1.2"
 #define KT_HOME "https://github.com/hooray804/NewTalk/"
 // Features the user can switch. Only the three about ads and the settings button are on by default, see startsOff().
 typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTKeepHidden, KTBlank, KTKicker, KTFeatureCount } KTFeature;
