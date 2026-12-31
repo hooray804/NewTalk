@@ -68,7 +68,7 @@ static void saveBackup(UIViewController *v) {
         KTSaveFile(s, u, u.URLByDeletingLastPathComponent, lacks.count ? [NSString stringWithFormat:@"백업을 저장했지만 읽지 못한 항목은 제외되었습니다: %@", listed(lacks)] : @"백업을 저장했습니다"); })) drop();
 }
 void KTSaveBackup(UIViewController *v) {   // the warning comes before anything is written
-    if (closed()) return; NSUInteger n = KTEditCount(); UIAlertController *a = [UIAlertController alertControllerWithTitle:@"백업에 메시지 원문이 포함됩니다" message:[NSString stringWithFormat:@"수정된 메시지의 이전 내용%@이 암호화되지 않은 상태로 저장됩니다. 파일을 보유한 누구나 내용을 확인할 수 있으므로 타인과 공유하지 마세요.", n ? [NSString stringWithFormat:@"(%lu건)", (unsigned long)n] : @""] preferredStyle:UIAlertControllerStyleAlert];
+    if (closed()) return; NSUInteger n = KTEditCount(); UIAlertController *a = [UIAlertController alertControllerWithTitle:@"백업 전 확인해 주세요" message:[NSString stringWithFormat:@"삭제되거나 가려진 메시지의 본문은 카카오톡에 저장되어 있어 백업에 포함되지 않습니다. 수정된 메시지의 이전 내용%@이 암호화되지 않은 상태로 저장되므로 타인과 공유하지 마세요.", n ? [NSString stringWithFormat:@"(%lu건)", (unsigned long)n] : @""] preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"취소" style:UIAlertActionStyleCancel handler:nil]]; [a addAction:[UIAlertAction actionWithTitle:@"저장" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { saveBackup(v); }]]; [v presentViewController:a animated:YES completion:nil];
 }
 void KTOpenBackup(UIViewController *v, void (^done)(void)) { if (closed()) return; show([[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeItem] asCopy:YES], v, NO, done); }
