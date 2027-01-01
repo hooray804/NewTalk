@@ -120,7 +120,7 @@ tools/sign.sh NewTalk.ipa my.mobileprovision
 
 ## 라이선스
 
-Copyright (c) 2027 hooray804
+Copyright (c) 2026 hooray804
 
 [Mozilla Public License 2.0](LICENSE)을 따릅니다.
 
