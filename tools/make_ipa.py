@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 hooray804
+# Copyright (c) 2027 hooray804
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at https://mozilla.org/MPL/2.0/.
 # This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
@@ -110,7 +110,7 @@ def main():
                         if a.bundle_id and name and name.startswith(EXTENSIONS) and re.search(r'\.(appex|app)/Info\.plist$', name):
                             data = plistlib.dumps(moved(plistlib.loads(data), old, a.bundle_id), fmt=plistlib.FMT_BINARY)
                     dst.writestr(item, data, compresslevel=1)
-                new = zipfile.ZipInfo(f'{app}Frameworks/{DYLIB}', (2026, 1, 1, 0, 0, 0))
+                new = zipfile.ZipInfo(f'{app}Frameworks/{DYLIB}', (2027, 1, 1, 0, 0, 0))
                 new.external_attr = 0o100755 << 16
                 new.compress_type = zipfile.ZIP_DEFLATED
                 dst.writestr(new, dylib.read_bytes())

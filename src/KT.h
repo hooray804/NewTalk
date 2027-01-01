@@ -1,4 +1,4 @@
-// Copyright (c) 2026 hooray804
+// Copyright (c) 2027 hooray804
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file,
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
@@ -9,7 +9,7 @@
 void KTLog(NSString *fmt, ...) NS_FORMAT_FUNCTION(1,2);
 NSString *KTClass(id o);
 void KTDropLogs(void);
-#define KT_VERSION @"1.2"
+#define KT_VERSION @"1.3"
 #define KT_HOME "https://github.com/hooray804/NewTalk/"
 // Features the user can switch. Only the three about ads and the settings button are on by default, see startsOff().
 typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTKeepHidden, KTBlank, KTKicker, KTNoVisit, KTPungQuiet, KTPungSave, KTClicker, KTCopyStatus, KTTypers, KTFeatureCount } KTFeature;

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 hooray804
+// Copyright (c) 2027 hooray804
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file,
 // You can obtain one at https://mozilla.org/MPL/2.0/.
 // This Source Code Form is "Incompatible With Secondary Licenses", as defined by the Mozilla Public License, v. 2.0.
@@ -132,7 +132,7 @@ UIViewController *KTMakeLine(KTScene *s, KTLine *l) { return [KTPage title:@"메
         KTItem *form = KTRow(@"메시지 형식", nil); form.value = ^{ return KTKindName(l); }; form.open = ^{ return kindPage(l); }; [what insertObject:form atIndex:0]; if (l.kind == KTSet || l.kind == KTFilm || l.kind == KTSticker || KTIsFile(l)) [what removeObject:text];
         if (l.kind == KTFilm || l.kind == KTQuote || l.kind == KTCard) [what addObject:edit(l.kind == KTFilm ? @"동영상 길이" : l.kind == KTQuote ? @"답장 대상" : KTIsFile(l) ? @"파일 이름" : @"제목", l.kind == KTFilm ? @"예: 0:15" : KTIsFile(l) ? @"예: 회의록.pdf" : @"내용을 입력하세요", ^(NSString *t) { l.title = t; }, ^{ return l.title; })];
         if (l.kind == KTQuote || l.kind == KTCard) [what addObject:edit(l.kind == KTQuote ? @"원본 메시지" : KTIsFile(l) ? @"용량" : @"설명", KTIsFile(l) ? @"예: 1.2 MB" : @"내용을 입력하세요", ^(NSString *t) { l.detail = t; }, ^{ return l.detail; })];
-        if (KTIsFile(l)) [what addObject:edit(@"유효기간", @"예: 2026. 1. 31.", ^(NSString *t) { l.text = t; }, ^{ return l.text; })];
+        if (KTIsFile(l)) [what addObject:edit(@"유효기간", @"예: 2027. 1. 31.", ^(NSString *t) { l.text = t; }, ^{ return l.text; })];
         if (l.kind == KTCard) { KTItem *m = KTRow(@"아이콘", @"사진이 있으면 사진이 대신 표시됩니다"); m.open = ^{ return marksPage(l); }; [what addObject:m]; }
         if (l.kind == KTSet) { [what addObject:act(@"묶음에 사진 추가", [NSString stringWithFormat:@"현재 %lu장", (unsigned long)l.photos.count], ^(KTPage *p) { pick(p, 800, ^(KTPic *d) { l.photos = [l.photos ?: @[] arrayByAddingObject:d]; }); })]; if (l.photos.count) [what addObject:act(@"마지막 사진 제거", nil, ^(KTPage *p) { l.photos = [l.photos subarrayWithRange:NSMakeRange(0, l.photos.count - 1)]; KTSaveScenes(); [p again]; })]; }
     }
