@@ -158,14 +158,23 @@ static UILabel *countLabel(UIView *v) {
     for (UIView *x in v.subviews) { UILabel *l = countLabel(x); if (l) return l; }
     return nil;
 }
+// The place for the number was measured for "99+". A wider one gets what it lacks, towards the side away from the bubble; letters are never made smaller.
+static void widen(UILabel *l, UIView *stack) {
+    CGRect f = l.frame, n = f; if (f.size.width <= 0) return;   // not laid out yet: that comes, and then this again
+    n.size.width = MAX(f.size.width, ceil([l sizeThatFits:CGSizeMake(CGFLOAT_MAX, CGFLOAT_MAX)].width));
+    Ivar i = class_getInstanceVariable(object_getClass(stack), "rowAlignment"); BOOL right = i && *((uint8_t *)(__bridge void *)stack + ivar_getOffset(i)) == 1;   // beside my own messages it ends at the bubble
+    if (right) n.origin.x = MIN(CGRectGetMaxX(f), CGRectGetMaxX([stack convertRect:stack.bounds toView:l.superview])) - n.size.width; CGFloat by = right ? n.origin.x - f.origin.x : CGRectGetMaxX(n) - CGRectGetMaxX(f); if (fabs(by) < 0.5) return;
+    for (UIView *x in l.superview.subviews) { if (x == l) continue; CGRect g = x.frame; if (right ? CGRectGetMidX(g) < CGRectGetMidX(f) : CGRectGetMidX(g) > CGRectGetMidX(f)) { g.origin.x += by; x.frame = g; } }   // what stands in the same row makes room
+    l.frame = n;
+}
 static void full(UIView *stack) {
     if (!KTOn(KTFullCount)) return;
     UILabel *l = countLabel(stack); if (!l) return;
     UIView *c = stack; NSArray<NSNumber *> *m = nil; while (c && !(m = objc_getAssociatedObject(c, kMessage))) c = c.superview;
     id chat = m ? room(c) : nil; if (!chat) return;
     int n = expected(chat, m); if (n < 100) return;
-    NSString *t = @(n).stringValue; if ([l.text isEqual:t]) return;
-    objc_setAssociatedObject(l, kFull, t, OBJC_ASSOCIATION_COPY_NONATOMIC); l.adjustsFontSizeToFitWidth = YES; l.minimumScaleFactor = 0.6; l.text = t;
+    NSString *t = @(n).stringValue; if ([l.text isEqual:t]) { widen(l, stack); return; }
+    objc_setAssociatedObject(l, kFull, t, OBJC_ASSOCIATION_COPY_NONATOMIC); l.text = t; widen(l, stack);
     static int logged; if (logged++ < 20) KTLog(@"COUNT full shown=%d", n);
 }
 void KTFullCounts(UITableViewCell *cell) { for (UIView *s in KTStatusStacks(cell.contentView)) full(s); }

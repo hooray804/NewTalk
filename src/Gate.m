@@ -51,11 +51,13 @@ static void giveUp(void *session, uint32_t packet) {
         if (ok) ((CancelFn)((uintptr_t)KTAppHeader() + OFF_CANCEL_REQUEST))(packet, *c); KTLog(@"GATE request ended=%d", ok); if (client) drop(client); drop(session);
     });
 }
+static _Atomic uint32_t gHeld; NSUInteger KTHeldNow(void) { return gHeld; }   // since the app was started
+static void held(void) { gHeld++; KTUse(@"b:send", 1); tellHeld(); }
 int KTHoldPacket(const uint8_t *p, const char *name, void *session) {   // any thread. LocoPacket: header, then body (Data) at +0x30. 1 = do not write it (26.11.2)
     if (!KTLockedRooms().count) return 0; BOOL sends = NO; for (size_t i = 0; i < sizeof kSends / sizeof *kSends; i++) if (!strcmp(name, kSends[i])) sends = YES; if (!sends) return 0;
     @autoreleasepool {
         NSData *d = bodyOf(p); int64_t room = numberIn(d.bytes, d.length, "chatId", "c", 0); BOOL hold = KTNoSend(room); if (!room) KTLog(@"GATE no room in %s", name);
-        if (hold) { KTLog(@"GATE held %s", name); KTUse(@"b:send", 1); tellHeld(); giveUp(session, *(const uint32_t *)(p + OFF_PACKET_ID)); } return hold;
+        if (hold) { KTLog(@"GATE held %s", name); held(); giveUp(session, *(const uint32_t *)(p + OFF_PACKET_ID)); } return hold;
     }
 }
 // "특정 메시지까지 읽음 보내기": a sync says with "cur" and "max" which messages this phone has, and the server takes that as read. Put the chosen message in their
@@ -78,7 +80,7 @@ BOOL KTHoldReply(NSDictionary *info, NSString *thread) { for (NSNumber *r in KTL
 static void (*o_response)(id, SEL, id, UNNotificationResponse *, void (^)(void));
 static void n_response(id s, SEL c, id center, UNNotificationResponse *r, void (^done)(void)) {
     UNNotificationContent *k = r.notification.request.content;
-    if ([r isKindOfClass:UNTextInputNotificationResponse.class] && KTHoldReply(k.userInfo, k.threadIdentifier)) { KTLog(@"GATE held a reply from a notification"); KTUse(@"b:send", 1); tellHeld(); if (done) done(); return; }
+    if ([r isKindOfClass:UNTextInputNotificationResponse.class] && KTHoldReply(k.userInfo, k.threadIdentifier)) { KTLog(@"GATE held a reply from a notification"); held(); if (done) done(); return; }
     o_response(s, c, center, r, done);
 }
 void KTInstallGate(void) { KTLog(@"GATE installed %d/1", KTHook("_TtC9KakaoTalk15TalkAppDelegate", "userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", (IMP)n_response, (void **)&o_response)); }

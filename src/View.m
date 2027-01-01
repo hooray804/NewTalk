@@ -59,7 +59,7 @@ static KTState keyState(void) { int a, w, e, all, ok; long c; KTKeychainCounts(&
 // The servers of the wallet and of KakaoPay: how they answered since the app was started. Only the name of the server and the code are kept.
 static NSMutableArray<NSURLSessionTask *> *gTasks; static void (*o_resume)(id, SEL);
 static void n_resume(NSURLSessionTask *t, SEL c) {
-    if (KTRefuseAd(t)) return;
+    if (KTRefuseAd(t)) return; KTClicksSent(t);
     NSURL *u = t.originalRequest.URL; NSString *h = u.host.lowercaseString; if (h.length && t.state == NSURLSessionTaskStateSuspended) KTUse([@"h:" stringByAppendingString:h], 1);
     if (h && ([h containsString:@"pay"] || [h containsString:@"wallet"] || [u.path hasPrefix:@"/moat/"])) @synchronized (gTasks) { if (![gTasks containsObject:t]) { [gTasks addObject:t]; if (gTasks.count > 200) [gTasks removeObjectAtIndex:0]; } }
     o_resume(t, c);

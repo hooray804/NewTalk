@@ -31,6 +31,9 @@
 #define OFF_NAVIGATOR           0x49c7c8    // AppNavigator: its one object
 #define OFF_MOVE_TO_ROOM        0x49d784    // AppNavigator.moveToChatRoom(...)
 #define OFF_SHOW_PROFILE        0xdc9938    // ChattingTableViewController: opens the profile of a user
+#define OFF_UNSENT_CLICKS       0x42c4604   // IntickerMultiClickItemViewModel: its private `tempCount`, the taps that are not sent yet
+#define OFF_SET_CLICKS          0x42c3d18   // the same: sets `count`, which has no setter with a name
+#define OFF_SET_MY_CLICKS       0x42c3db8   // the same for `myCount`
 #define OFF_DATA_CLASS          0x4ce7668   // TalkDataManager: its class
 #define OFF_DATA                0x4ce35f0   // TalkDataManager.shared
 #define OFF_DATA_CONTEXT        0x4ce37d4   // TalkDataManager.viewContext
@@ -164,3 +167,9 @@
 #define OFF_ELSE_HIDDEN_MANY        0x8305f4
 #define OFF_EXIT_HIDDEN_MANY        0x830694
 #define OFF_SITE_KICK_TEXT          0x4b24084
+#define OFF_SITE_VISIT              0x10809c
+#define OFF_EXIT_VISIT              0x10810c
+#define OFF_SITE_VISIT_LATER        0x108ee4
+#define OFF_EXIT_VISIT_LATER        0x108fa0
+#define OFF_SITE_PUNG_SEEN          0x4392d70
+#define OFF_SITE_TYPERS             0xe01300

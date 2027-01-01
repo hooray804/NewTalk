@@ -28,15 +28,19 @@ void KTForgetHidden(NSArray<NSNumber *> *logs) { @synchronized (gBy) { see(); NS
 NSUInteger KTHiddenCount(void) { @synchronized (gBy) { return gBy.count; } }
 NSData *KTHiddenOut(void) { @synchronized (gBy) { return see() ? packed() : nil; } }
 BOOL KTHiddenIn(NSData *d) { @synchronized (gBy) { return addFrom(d) ? save() : YES; } }
-// Called from the patched code, on any thread. 1 = it stays. What I hid myself, as the host, is hidden.
+// How many messages were kept since the app was started. The same one can be asked about again, when the app fetches the notice once more: counted once.
+static NSMutableSet<NSNumber *> *gSeen[2];
+static void counted(BOOL hidden, int64_t log) { @synchronized (gBy) { [gSeen[hidden] addObject:@(log)]; } }
+NSUInteger KTKeptNow(BOOL hidden) { @synchronized (gBy) { return gSeen[hidden].count; } }
+// Called from the patched code, on any thread. 1 = it stays, also when I hid it myself as the host.
 static int onHidden(int64_t log, void *notice) {
     @autoreleasepool {
-        int64_t who = KTAuthorOf(notice); if (log <= 0 || KTIsMe(who) == 1) return 0;
+        int64_t who = KTAuthorOf(notice); if (log <= 0) return 0; counted(YES, log);
         @synchronized (gBy) { if (!gBy[@(log)]) { gBy[@(log)] = @(who); soon(); } } KTLog(@"HIDDEN kept, known who=%d", who > 0); KTKeepGone(log); return 1;
     }
 }
-static int onDeleted(int64_t log, void *notice, uint64_t byHost) { if (byHost & 1) return onHidden(log, notice); if (!KTOn(KTKeepDeleted)) return 0; KTKeepGone(log); return 1; }
+static int onDeleted(int64_t log, void *notice, uint64_t byHost) { if (byHost & 1) return onHidden(log, notice); if (!KTOn(KTKeepDeleted)) return 0; @autoreleasepool { counted(NO, log); KTKeepGone(log); } return 1; }
 void KTInstallHidden(void) {
-    gBy = [NSMutableDictionary dictionary]; KTHiddenReload(); KTSetCallback(KTSiteDeleted, (void *)onDeleted); KTSetCallback(KTSiteHidden, (void *)onHidden); KTSetCallback(KTSiteHiddenMany, (void *)onHidden);
+    gBy = [NSMutableDictionary dictionary]; gSeen[0] = [NSMutableSet set]; gSeen[1] = [NSMutableSet set]; KTHiddenReload(); KTSetCallback(KTSiteDeleted, (void *)onDeleted); KTSetCallback(KTSiteHidden, (void *)onHidden); KTSetCallback(KTSiteHiddenMany, (void *)onHidden);
     KTLog(@"HIDDEN installed, %lu so far", (unsigned long)gBy.count);
 }

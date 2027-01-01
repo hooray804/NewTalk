@@ -133,6 +133,15 @@ SITES = [
   ('keep hidden messages (several)', OFF.SITE_HIDDEN_MANY, 'c00000b46507e09736e4df97080146f9', ('ask', 26, OFF.EXIT_HIDDEN_MANY, [], 21), (0xb5000040, OFF.ELSE_HIDDEN_MANY)),
   # The text of the notice that somebody was removed from an open chat, just made (x0, x1, owned; x19 = the notice, whose author did it). The dylib may give another. (26.11.2)
   ('who removed somebody', OFF.SITE_KICK_TEXT, 'f30300aaf40301aa', ('replace', 0, 1, [MOV_X19_X0], OFF.SITE_KICK_TEXT + 4, 19), 'copy'),
+  # A friend's profile is loaded with one of two requests: one counts as a visit ("TODAY"), the other, which the app uses for a reload, does not.
+  # Where the app takes the first, go on with the second. Where it sends the visit by itself later, leave before the request; that it was done is noted by then. (26.11.2)
+  ('no visit to a profile', OFF.SITE_VISIT, '28008052c8e20539d49a40f9', ('b', OFF.EXIT_VISIT), 'copy'),
+  ('no visit to a profile (later)', OFF.SITE_VISIT_LATER, '695241a9e8830091', ('b', OFF.EXIT_VISIT_LATER), 'copy'),
+  # PungContentPilsnerService.consumeFriend(pungID:), which tells the author that I have seen the pung: done at once, without an error. An async function:
+  # the next step is in the second word of its context (x22), the error goes in x20. Nothing was changed yet at its first instruction.
+  ('pung not reported as seen', OFF.SITE_PUNG_SEEN, 'bd0344b2ff8300d1fd7b01a9', [0xf94006c0, 0xd2800014, 0xd61f0000], 'copy'),
+  # TypingMembersStatusPublishUseCase works out what "... is typing" says: tell the dylib which object it is (x20), on the thread it belongs to.
+  ('report: who is typing', OFF.SITE_TYPERS, '8002138ba1c301d1f19bc897', ('report', 20), 'copy'),
 ]
 BEFORE = {OFF.SITE_SYNC_MESSAGES: 4}                # the original bytes above start this much before the site
 EXPECT = {OFF.SITE_REFRESH: 'd305003476', OFF.SITE_SYNC_BADGE: 'ff4303d1', OFF.SITE_DELETED: 'f80300aa', OFF.SITE_ROW: 'fa0300aa', OFF.SITE_PACKET: 'f30300aa'}
@@ -174,7 +183,9 @@ def stub(i, pc, site, word, action, orig):
         else:
             count(HITS)
             for a in action: w.append(a if isinstance(a, int) else b(at(), site + 4 if a == 'next' else a[1]))
-        marks['original'] = len(w); slot(); count(PASS)
+        marks['original'] = len(w)
+        if kind in ('ask', 'maybe', 'replace'): slot()                 # x16 went to the callback; otherwise it still is the page
+        count(PASS)
     marks.setdefault('original', len(w))
     for k, op, label in jumps: w[k] = op | (marks[label] - k) << 5
     if orig == 'copy': w.append(word)

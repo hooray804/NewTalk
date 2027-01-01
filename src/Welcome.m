@@ -14,7 +14,7 @@ static BOOL used(void) { if (KTEncrypting()) return YES; NSDictionary *d = KTAll
 BOOL KTWelcomed(void) {   // main thread
     static BOOL yes; if (yes || (yes = there(@"welcomed"))) return YES; if (there(@"welcoming") || !used()) return NO; leave(@"welcomed"); return yes = YES;
 }
-enum { kPages = 8 };
+enum { kPages = 9 };
 @interface KTStep : KTPage @property (nonatomic) int number; @property (nonatomic) UIView *top; @property (nonatomic) int tried; @property (nonatomic) BOOL sure, trial; @property (nonatomic, copy) NSString *word, *skip; @property (nonatomic, copy) void (^next)(UIViewController *v), (^end)(UIViewController *v); @end   // a page with one button that stays at the bottom
 @implementation KTStep { UIView *_foot; UIButton *_go; CGFloat _wide; UIContentSizeCategory _fit; }   // _wide, _fit: what the top was measured for
 - (void)viewDidLoad {
@@ -76,7 +76,7 @@ static NSArray<KTSection *> *reading(void) {
     return @[advised(@"읽음과 입력 중을 숨기고, 읽음 버튼을 누르거나 공감·메시지를 보낼 때만 읽음을 보냅니다", @[@(KTRead), @(KTReadButton), @(KTKeepUnread), @(KTReactRead), @(KTTyping)]),
         KTGroup(@"읽음", @[with(one(KTRead, @"읽음 숨기기", @"채팅방에 들어가도 상대방 화면에 안 읽음 표시(1)가 유지됩니다"), @[@(KTReadButton)]), folded(@"읽음 세부 설정", ^{ return @[one(KTReadButton, @"채팅방 읽음 버튼 표시", @"탭하여 읽음을 보내고, 길게 눌러 해당 채팅방의 설정을 변경합니다"),
             one(KTKeepUnread, @"내 화면에도 안 읽음 유지", @"읽음을 보내기 전까지 채팅 목록과 메시지 옆의 안 읽음 표시가 유지됩니다"), one(KTReactRead, @"공감·메시지 전송 시 읽음 보내기", @"끄면 메시지를 보낸 후에도 상대방에게 안 읽음 상태로 유지됩니다")]; })], @"읽음 숨기기를 켜면 읽음 버튼도 함께 켜집니다."),
-        KTGroup(@"입력", @[one(KTTyping, @"입력 중 숨기기", @"메시지를 입력 중이라는 상태를 상대방에게 알리지 않습니다")], nil)];
+        KTGroup(@"입력", @[one(KTTyping, @"입력 중 숨기기", @"메시지를 입력 중이라는 상태를 상대방에게 알리지 않습니다"), one(KTTypers, @"입력 중인 사람 모두 보기", @"'외 여러 명'으로 표시될 때 눌러 전체 목록을 확인합니다")], nil)];
 }
 static NSArray<KTSection *> *messages(void) {
     return @[advised(@"삭제·수정된 메시지와 읽은 사람을 확인하고, 안 읽음 수를 모두 표시합니다", @[@(KTKeepDeleted), @(KTMark), @(KTBlockGone), @(KTShowEdits), @(KTReaders), @(KTFullCount)]),
@@ -90,6 +90,11 @@ static NSArray<KTSection *> *openChats(void) {
         KTGroup(@"채팅방 안내", @[one(KTJoined, @"안내에서 프로필 열기", @"입장, 퇴장, 내보내기, 방장·부방장 변경 안내를 누르면 프로필이 열립니다"), one(KTKicker, @"내보낸 사람 표시", @"내보내기 안내에 내보낸 사람의 이름을 함께 표시합니다")], nil),
         KTGroup(@"가려진 메시지", @[one(KTKeepHidden, @"가려진 메시지 유지", @"방장이나 부방장이 가린 메시지가 화면에 남습니다. 옆의 '가려짐'을 누르면 가린 사람을 확인합니다")], @"설정을 켜기 전에 가려진 메시지는 복구할 수 없습니다. 유지된 메시지는 나중에 '오픈채팅 > 가려진 메시지 모아보기'에서 확인할 수 있습니다.")];
 }
+static NSArray<KTSection *> *friends(void) {
+    return @[advised(@"친구 프로필과 게시물의 사진·영상을 저장할 수 있게 합니다", @[@(KTProfileSave)]),
+        KTGroup(@"프로필", @[one(KTNoVisit, @"프로필 조회수 올리지 않기", @"프로필을 열어도 상대방의 TODAY 숫자가 늘어나지 않습니다"), one(KTCopyStatus, @"상태 메시지 복사", @"프로필의 상태 메시지를 길게 눌러 복사합니다"), one(KTProfileSave, @"프로필 사진·영상 저장", @"친구 프로필과 게시물 메뉴에 '저장' 항목을 추가합니다")], nil),
+        KTGroup(@"펑 및 공감 스티커", @[one(KTPungQuiet, @"펑 조회 전송 차단", @"펑을 봐도 상대방에게 확인한 사람으로 표시되지 않습니다"), one(KTPungSave, @"펑 저장", @"펑 화면 상단에 사진·영상 저장 버튼을 추가합니다"), one(KTClicker, @"공감 스티커 횟수 입력", @"친구 프로필의 공감 스티커를 길게 눌러 원하는 횟수를 입력합니다")], nil)];
+}
 static NSArray<KTSection *> *screens(void) {
     NSArray *ads = @[@(KTAds), @(KTWebAds), @(KTShortAds)], *tabs = @[@(KTHideGift), @(KTHideShorts), @(KTHideAI), @(KTHideRecommend), @(KTFriendPosts), @(KTHidePosts), @(KTHideGames)];
     return @[advised(@"광고와 친구 탭 선물하기 버튼, 오픈채팅 탭 숏폼을 숨깁니다", [ads arrayByAddingObjectsFromArray:@[@(KTHideGift), @(KTHideShorts)]]),
@@ -98,9 +103,9 @@ static NSArray<KTSection *> *screens(void) {
             @"이미 표시된 항목은 앱을 재시작해야 사라질 수 있습니다. 하단 탭 순서는 나중에 '화면 > 하단 탭'에서 변경할 수 있습니다.")];
 }
 static NSArray<KTSection *> *running(void) {
-    BOOL push = KTPushWorks(); return @[advised(push ? @"앱의 오류 보고 전송을 차단하고, 프로필 사진·영상을 저장할 수 있게 합니다" : @"푸시 알림 대신 연결을 유지하고, 앱의 오류 보고 전송을 차단하며, 프로필 사진·영상을 저장할 수 있게 합니다", push ? @[@(KTNoSentry), @(KTProfileSave)] : @[@(KTBackground), @(KTNoSentry), @(KTProfileSave)]),
+    BOOL push = KTPushWorks(); return @[advised(push ? @"앱의 오류 보고 전송을 차단합니다" : @"푸시 알림 대신 연결을 유지하고, 앱의 오류 보고 전송을 차단합니다", push ? @[@(KTNoSentry)] : @[@(KTBackground), @(KTNoSentry)]),
         KTGroup(@"알림", @[background(@"백그라운드에서도 연결을 유지해 새 메시지 알림을 받습니다")], @"배터리 소모가 늘어나며, 앱을 강제 종료하면 동작이 중단됩니다."),
-        KTGroup(@"편의 기능", @[one(KTNoSentry, @"오류 보고 차단", @"비정상 종료 및 성능 저하 기록을 Sentry로 전송하지 않습니다"), one(KTProfileSave, @"프로필 사진·영상 저장", @"친구 프로필과 게시물 메뉴에 '저장' 항목을 추가합니다"), one(KTBrowser, @"링크를 기본 브라우저로 열기", @"카카오 관련 페이지는 앱 내에서 열립니다")],
+        KTGroup(@"편의 기능", @[one(KTNoSentry, @"오류 보고 차단", @"비정상 종료 및 성능 저하 기록을 Sentry로 전송하지 않습니다"), one(KTBrowser, @"링크를 기본 브라우저로 열기", @"카카오 관련 페이지는 앱 내에서 열립니다")],
             @"모든 설정은 나중에 채팅 목록 상단의 설정 버튼이나 카카오톡 설정 화면의 '트윅'에서 변경할 수 있습니다.")];
 }
 static KTItem *task(NSString *icon, NSString *t, NSString *n, BOOL done) { KTItem *i = KTRow(t, n); i.icon = done ? @"checkmark" : icon; i.color = done ? UIColor.systemGreenColor : UIColor.systemBlueColor; return i; }
@@ -114,7 +119,7 @@ static KTStep *eye(NSString *title, BOOL again) {   // the eye button in a room 
     w = s; s.trial = YES; s.tried = again ? 0 : gTried; s.top = KTMakeTry(^(BOOL held) { KTStep *x = w; if (!x) return; int was = x.tried; x.tried |= held ? 2 : 1; if (x.tried != was) { if (!again) gTried = x.tried; [x ready]; [x again]; } }); return s;
 }
 static KTStep *step(int n, BOOL again, void (^end)(UIViewController *)) {
-    static NSString *const t[kPages] = {@"시작하기 전에", @"서명 점검", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"오픈채팅", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, signing, reading, NULL, messages, openChats, screens, running};
+    static NSString *const t[kPages] = {@"시작하기 전에", @"서명 점검", @"읽음 및 입력 중", @"읽음 버튼 튜토리얼", @"메시지", @"오픈채팅", @"친구", @"화면", @"앱 동작"}; static NSArray<KTSection *> *(*const f[kPages])(void) = {know, signing, reading, NULL, messages, openChats, friends, screens, running};
     KTStep *s = f[n] ? (KTStep *)[KTStep title:t[n] build:^{ return f[n](); }] : eye(t[n], again); s.number = n; s.end = end; s.sure = !again; s.skip = again ? @"닫기" : @"건너뛰기"; s.word = n == kPages - 1 ? again ? @"완료" : @"시작하기" : n ? @"다음" : @"확인"; s.next = n == kPages - 1 ? end : ^(UIViewController *v) { if (v.navigationController.topViewController == v) [v.navigationController pushViewController:step(n + 1, again, end) animated:YES]; }; return s;   // once, however often it is tapped
 }
 // Nothing is typed here. The screen below may still ask for the keyboard, right after signing in for one, and it would come up over this.

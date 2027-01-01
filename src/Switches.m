@@ -8,12 +8,12 @@
 #import "Offsets.h"
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile", @"friendPosts", @"keepHidden", @"blankMessage", @"showKicker"};
+static NSString *const kKeys[KTFeatureCount] = {@"keepDeleted", @"hideTyping", @"hideRead", @"hideAds", @"externalBrowser", @"markDeleted", @"readButton", @"showEdits", @"readers", @"fullCount", @"mediaInfo", @"mention", @"glassTabs", @"profileSave", @"blockGone", @"quickSettings", @"readTimes", @"hideShortForm", @"hideCommunity", @"reactRead", @"keepUnread", @"background", @"log", @"hideGift", @"hideBadges", @"hideWebAds", @"hideShortAds", @"hideAI", @"hideRecommendFriends", @"hideGames", @"snow", @"noSentry", @"joinedProfile", @"friendPosts", @"keepHidden", @"blankMessage", @"showKicker", @"noVisit", @"pungQuiet", @"pungSave", @"clicker", @"copyStatus", @"typers"};
 // Sites that follow a switch; the others only report. Room enter (both sites) always passes, see push().
 static const struct { int site; KTFeature f; } kFollow[] = {{KTSiteTyping, KTTyping}, {KTSiteMention, KTMention}, {KTSiteProfileSave, KTProfileSave}, {KTSitePostImage, KTProfileSave}, {KTSitePostVideo, KTProfileSave}, {KTSiteSaveImage, KTProfileSave}, {KTSiteSaveVideo, KTProfileSave},
     {KTSiteShorts, KTHideShorts}, {KTSiteCommunity, KTHidePosts}, {KTSiteRecommend, KTHidePosts}, {KTSitePosts, KTHidePosts},
     {KTSiteShortAd, KTShortAds}, {KTSiteTabNotice, KTShortAds}, {KTSiteMoreAd, KTAds},
-    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow}, {KTSiteFeed, KTFriendPosts}, {KTSiteHidden, KTKeepHidden}, {KTSiteHiddenMany, KTKeepHidden}, {KTSiteKickText, KTKicker},
+    {KTSiteFriendsAI, KTHideAI}, {KTSiteRecommendFriends, KTHideRecommend}, {KTSiteGames, KTHideGames}, {KTSiteGamesNext, KTHideGames}, {KTSiteSnow, KTSnow}, {KTSiteFeed, KTFriendPosts}, {KTSiteHidden, KTKeepHidden}, {KTSiteHiddenMany, KTKeepHidden}, {KTSiteKickText, KTKicker}, {KTSiteVisit, KTNoVisit}, {KTSiteVisitLater, KTNoVisit}, {KTSitePungSeen, KTPungQuiet},
     {KTSiteReplyStart, KTBlockGone}, {KTSiteComment, KTBlockGone},
     {KTSiteOpenRoom, KTKeepUnread}, {KTSiteOneToOne, KTKeepUnread}, {KTSiteMyCount, KTKeepUnread}};
 // The sites about reads are always on: each asks for the room it is about, see KTHides(). So does the one for reactions.
@@ -56,4 +56,8 @@ int KTHook(const char *cls, const char *sel, IMP now, void **old) {
     Class k = objc_getClass(cls); unsigned n = 0; Method *ms = k ? class_copyMethodList(k, &n) : NULL; int ok = 0;
     for (unsigned i = 0; i < n && !ok; i++) if (method_getName(ms[i]) == sel_registerName(sel)) { *old = (void *)method_setImplementation(ms[i], now); ok = 1; }
     free(ms); return ok;
+}
+void KTOnScreen(const char *cls, void (^then)(UIView *v)) {   // the class has no such method of its own, so it gets one
+    Class k = objc_getClass(cls); SEL s = @selector(didMoveToWindow); if (!k) { KTLog(@"SCREEN MISSING %s", cls); return; } void (*was)(id, SEL) = (void *)class_getMethodImplementation(class_getSuperclass(k), s);
+    if (!class_addMethod(k, s, imp_implementationWithBlock(^(UIView *v) { was(v, s); if (v.window) then(v); }), "v@:")) KTLog(@"SCREEN has one already: %s", cls);
 }

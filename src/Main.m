@@ -56,6 +56,8 @@ __attribute__((constructor)) static void start(void) { @autoreleasepool {
     KTInstallPhotos();
     KTInstallVideos();
     KTInstallProfile();
+    KTInstallFriend();
+    KTInstallTypers();
     KTInstallTidy();
     KTInstallMore();
     KTInstallGone();

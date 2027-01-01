@@ -12,11 +12,11 @@ void KTDropLogs(void);
 #define KT_VERSION @"1.2"
 #define KT_HOME "https://github.com/hooray804/NewTalk/"
 // Features the user can switch. Only the three about ads and the settings button are on by default, see startsOff().
-typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTKeepHidden, KTBlank, KTKicker, KTFeatureCount } KTFeature;
+typedef enum { KTKeepDeleted, KTTyping, KTRead, KTAds, KTBrowser, KTMark, KTReadButton, KTShowEdits, KTReaders, KTFullCount, KTPhotoInfo, KTMention, KTGlassTabs, KTProfileSave, KTBlockGone, KTQuick, KTReadTimes, KTHideShorts, KTHidePosts, KTReactRead, KTKeepUnread, KTBackground, KTLogging, KTHideGift, KTHideBadges, KTWebAds, KTShortAds, KTHideAI, KTHideRecommend, KTHideGames, KTSnow, KTNoSentry, KTJoined, KTFriendPosts, KTKeepHidden, KTBlank, KTKicker, KTNoVisit, KTPungQuiet, KTPungSave, KTClicker, KTCopyStatus, KTTypers, KTFeatureCount } KTFeature;
 BOOL KTOn(KTFeature f);
 void KTSetOn(KTFeature f, BOOL on);
 // Sites patched into the app (same order as SITES in patch.py).
-enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteFeed, KTSiteHidden, KTSiteHiddenMany, KTSiteKickText, KTSiteCount };
+enum { KTSiteDeleted, KTSiteTyping, KTSiteReply, KTSiteEnter, KTSiteEnterAll, KTSiteRefresh, KTSiteLaunchBadge, KTSiteSyncMessages, KTSiteSyncBadge, KTSiteRow, KTSitePacket, KTSiteMention, KTSiteAnswer, KTSiteUpload, KTSiteUploadOld, KTSiteUploadSecret, KTSiteUploadShare, KTSiteProfileSave, KTSitePostImage, KTSitePostVideo, KTSiteSaveImage, KTSiteSaveVideo, KTSiteShorts, KTSiteCommunity, KTSiteRecommend, KTSitePosts, KTSiteReact, KTSiteReactOld, KTSiteReaction, KTSiteReplyStart, KTSiteComment, KTSiteOpenRoom, KTSiteOneToOne, KTSiteMyCount, KTSiteWrite, KTSiteForward, KTSiteMedia, KTSiteSecret, KTSitePost, KTSiteJail, KTSiteShortAd, KTSiteTabNotice, KTSiteMoreAd, KTSiteFriendsAI, KTSiteRecommendFriends, KTSiteGames, KTSiteGamesNext, KTSiteServices, KTSiteSnow, KTSiteSyncAsked, KTSiteQuickReply, KTSiteFeed, KTSiteHidden, KTSiteHiddenMany, KTSiteKickText, KTSiteVisit, KTSiteVisitLater, KTSitePungSeen, KTSiteTypers, KTSiteCount };
 NSString *KTFolder(void);           // the tweak's own files
 id KTGet(NSString *key);
 void KTPut(NSString *key, id value);
@@ -71,6 +71,9 @@ void KTNeedCount(id table, UITableView *t);   // draw the unread numbers when th
 void KTInstallPhotos(void);
 void KTInstallVideos(void);
 void KTInstallProfile(void);
+void KTInstallFriend(void);
+void KTClicksSent(NSURLSessionTask *t);   // any thread: each request before it starts
+void KTInstallTypers(void);
 void KTInstallTidy(void);
 void KTTidyChanged(void);
 void KTInstallGone(void);
@@ -166,12 +169,15 @@ void KTInstallHidden(void);
 BOOL KTHiddenBy(int64_t log, int64_t *who);   // is it kept for that reason, and who hid it (0 = not known); any thread
 void KTForgetHidden(NSArray<NSNumber *> *logs);
 NSUInteger KTHiddenCount(void);
+NSUInteger KTHeldNow(void);           // messages not sent in a room that is locked, since the app was started
+NSUInteger KTKeptNow(BOOL hidden);   // messages kept since the app was started: hidden ones, or deleted ones
 void KTHiddenReload(void);
 BOOL KTHiddenRewrite(void);
 NSData *KTHiddenOut(void);
 BOOL KTHiddenIn(NSData *d);
 void KTShowPerson(UIView *from, int64_t user, NSString *says);   // main thread: `says` with the name for %@, and a way to the profile
 NSString *KTPersonIn(id chat, int64_t user);   // main thread; nil = not known
+void KTOnScreen(const char *cls, void (^then)(UIView *v));   // `then` runs each time a view of this class comes on screen; once per class
 int KTHook(const char *cls, const char *sel, IMP now, void **old);   // 1 = done; only when the class has the method itself
 BOOL KTHistoryStopped(void);         // it died while decoding, so it stays off until asked again
 void KTHistoryAgain(void);
